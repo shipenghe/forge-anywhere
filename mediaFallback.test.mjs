@@ -27,7 +27,7 @@ test('QQ Music maps a playback control to the one loaded track', () => {
     document: { querySelectorAll: () => tracks },
   })
   vm.runInContext(sourceCode, context)
-  const find = context.__inkloomMediaFallback.audioPlayer
+  const find = context.__forgeMediaFallback.audioPlayer
   assert.equal(find(origin).element, audio)
   assert.equal(find(origin).anchor, anchor)
   assert.equal(find({ children: [], closest: () => null }), null)
@@ -69,7 +69,7 @@ test('QQ Music can select complete bytes before native media metadata loads', ()
     document: { querySelectorAll: () => [], querySelector: () => audio },
   })
   vm.runInContext(sourceCode, context)
-  const find = context.__inkloomMediaFallback.audioPlayer
+  const find = context.__forgeMediaFallback.audioPlayer
   assert.equal(find(origin).element, audio)
   trial = true
   assert.equal(find(origin), null)
@@ -96,7 +96,7 @@ test('custom controls select a single hidden native audio inside a compact conta
     innerHeight: 900,
   })
   vm.runInContext(sourceCode, context)
-  const find = context.__inkloomMediaFallback.audioPlayer
+  const find = context.__forgeMediaFallback.audioPlayer
   assert.equal(find(control).element, audio)
   assert.equal(find(control).anchor, anchor)
   // Kuwo's elapsed-time label is eight levels below the playback bar.
@@ -165,7 +165,7 @@ test('a detached hidden track pairs with a single visible playback control, but 
     innerHeight: 900,
   })
   vm.runInContext(sourceCode, context)
-  const find = context.__inkloomMediaFallback.audioPlayer
+  const find = context.__forgeMediaFallback.audioPlayer
   assert.equal(find(origin)?.element, active)
   assert.equal(find(origin)?.anchor, player)
   tracks.push({
@@ -209,7 +209,7 @@ test('Apple Music associates its detached preview source only with the player ba
     },
   })
   vm.runInContext(sourceCode, context)
-  const find = context.__inkloomMediaFallback.audioPlayer
+  const find = context.__forgeMediaFallback.audioPlayer
   assert.equal(find(control).element, audio)
   assert.equal(find(control).anchor, anchor)
   assert.equal(
@@ -247,7 +247,7 @@ function fixture({
     parentElement: { tagName: 'PICTURE', children },
     getBoundingClientRect: () => ({ width }),
   }
-  return { select: () => context.__inkloomMediaFallback.imageUrl(image), image }
+  return { select: () => context.__forgeMediaFallback.imageUrl(image), image }
 }
 
 test('a transparent full-slide control targets the fitted photo above its backdrop', () => {
@@ -292,7 +292,7 @@ test('a transparent full-slide control targets the fitted photo above its backdr
   })
   vm.runInContext(sourceCode, context)
   const find = () =>
-    context.__inkloomMediaFallback.coveredImage(button, 330, 300, () => true)
+    context.__forgeMediaFallback.coveredImage(button, 330, 300, () => true)
   assert.equal(find().element, photo)
   photo.complete = false
   assert.equal(find().element, null)
@@ -348,7 +348,7 @@ test('a plain full-size overlay can identify the decoded video beneath its align
   })
   vm.runInContext(sourceCode, context)
   const find = () =>
-    context.__inkloomMediaFallback.coveredVideo(
+    context.__forgeMediaFallback.coveredVideo(
       [origin, overlay, frame, body],
       100,
       100,

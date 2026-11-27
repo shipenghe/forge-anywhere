@@ -317,7 +317,7 @@ function fixture(mime = 'image/png', controller, playback, imageApis = {}) {
         scriptCalls.push(options)
         if (options.files?.includes('dropBridge.js'))
           return [{ frameId: 0, documentId }]
-        if (options.func?.toString().includes('__inkloomLinkedMedia'))
+        if (options.func?.toString().includes('__forgeLinkedMedia'))
           return [{ result: linkedCandidate }]
         return options.args?.length === 1
           ? [{ result: contextAlternative || options.args[0] }]
@@ -365,9 +365,9 @@ function fixture(mime = 'image/png', controller, playback, imageApis = {}) {
       available: true,
       recheck,
     }),
-    inkloomMseController: controller,
+    forgeMseController: controller,
     ForgeVideoPlayback: playback,
-    __inkloomMseRemux: {
+    __forgeMseRemux: {
       async remuxCapturedVideo() {
         return {
           blob: new Blob([Buffer.from([1, 2, 3])], { type: 'video/mp4' }),

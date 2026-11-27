@@ -1,17 +1,19 @@
-# Forge Anywhere · v1.0.40
+# Forge Anywhere · v1.0.41
 
-这个 Chrome / Chromium Manifest V3 扩展将用户选中的网页图片、视频或音频交给已打开的 Inkloom 工作流画布，复用画布已有的拖放上传流程。插件需要本地加载，尚未上架。素材需要能由浏览器获取到可上传的文件；受保护或限制访问的来源可能失败。
+这个 Chrome / Chromium Manifest V3 扩展将用户选中的网页图片、视频或音频交给已打开的 Forge 或 Tusi 画布，复用画布已有的拖放上传流程。插件需要本地加载，尚未上架。素材需要能由浏览器获取到可上传的文件；受保护或限制访问的来源可能失败。
 
 ## 安装和使用
 
-1. 在 [GitHub 下载最新版](https://github.com/shipenghe/inkloom-forge-anywhere/releases/latest)，从 Assets 下载 `Forge-Anywhere-v1.0.40.zip` 并解压。
+1. 在 [GitHub 下载最新版](https://github.com/shipenghe/forge-anywhere/releases/latest)，从 Assets 下载 `Forge-Anywhere-v1.0.41.zip` 并解压。
 2. 打开浏览器的扩展管理页（Chrome 输入 `chrome://extensions`，Edge 输入 `edge://extensions`），开启开发者模式，选择“加载已解压的扩展程序”，选中包含 `manifest.json` 的 `Forge-Anywhere` 文件夹。
-3. 登录并打开 Inkloom 工作流画布 `/detail/<画布 ID>`，在插件里将当前画布设为接收目标。一次只保留一个目标；画布必须保持打开。
+3. 登录 Forge 或 Tusi 并打开工作流画布 `/detail/<画布 ID>`，在插件里将当前画布设为接收目标。一次只保留一个目标；画布必须保持打开。
 4. 切换到素材网页，在图片或视频上右键选择“发送到画布”，也可点击素材右上角出现的 Forge 图标。图标只在右键后出现，平时不显示；网站自定义菜单仍会保留。网页的链接覆盖图片时，插件会尝试识别该链接对应的唯一媒体；无法确定媒体时请改用面板选取。
 5. 如果首次访问素材来源需要授权，按页面提示打开插件，在面板中授权并发送；有些情况下浏览器会直接请求授权。素材可能来自独立 CDN，权限提示中的域名因此可能与网页不同。拒绝授权将无法通过此方式获取该来源。
 6. 若网页首次使用时没有图标，先在该页打开一次插件，启用当前页面的入口；已授予网站访问权限的页面会自动启用。也可在面板选取素材后发送。切换目标时打开新画布并重新设置；目标画布关闭、刷新或切换后也需要重新设置。重新加载插件后，请检查并按需重新设置接收目标和选择素材。
 
 打开插件面板或设置页时，插件会检查 GitHub 上最新发布的版本。发现新版后，面板右上角的齿轮显示红点，设置页版本号旁显示红色「Update」。点击角标会打开对应的 GitHub 发布页，同时下载 ZIP。解压后用新文件替换原扩展目录中的文件，再在浏览器扩展管理页点击“重新加载”。已是最新版时，设置页显示绿底白字的「Latest」。
+
+旧版若没有显示更新提示，可直接从上面的 GitHub 发布页下载最新版并手动更新。
 
 更新后重新设置接收画布时，插件会核对并更新画布中的连接脚本，旧连接不能继续响应新版本的导入。已有节点的位置不会随插件升级自动重排；需要重新起排时，先平移到空白区域，再导入第一张素材。
 
@@ -92,7 +94,7 @@ QQ 音乐请进入网页播放器，让歌曲开始播放，再右键底部的�
 
 ## 独立开发与打包
 
-本目录是独立 Git 仓库，根目录包含 `manifest.json`。需要 Node.js 20 或更新版本；不依赖 Inkloom 主项目、内部 npm 源或其视频素材。
+本目录是独立 Git 仓库，根目录包含 `manifest.json`。需要 Node.js 20 或更新版本；不依赖画布站点的源码、内部 npm 源或其视频素材。
 
 ```sh
 npm ci
@@ -101,8 +103,8 @@ npm run build
 npm run package
 ```
 
-`npm run build` 生成本地语言资源和视频组装 bundle；`npm run package` 会先构建，再生成 `dist/Forge-Anywhere-v1.0.40.zip`。ZIP 内为 `Forge-Anywhere/` 文件夹，只包含运行所需文件及使用说明、第三方许可证，不包含测试、依赖目录或 Git 历史。`package.json` 的 `private` 仅用于避免意外发布到 npm，与 GitHub 仓库可见性无关。
+`npm run build` 生成本地语言资源和视频组装 bundle；`npm run package` 会先构建，再生成 `dist/Forge-Anywhere-v1.0.41.zip`。ZIP 内为 `Forge-Anywhere/` 文件夹，只包含运行所需文件及使用说明、第三方许可证，不包含测试、依赖目录或 Git 历史。`package.json` 的 `private` 仅用于避免意外发布到 npm，与 GitHub 仓库可见性无关。
 
-本仓库是 Forge Anywhere 的唯一维护位置，Inkloom 中不再保留插件副本、兼容链接或配套接收代码。开发或本地安装时，在 Chrome 中加载本仓库根目录。由旧目录改为从新目录加载时，浏览器可能分配新的扩展 ID，需要重新设置语言、网站权限和接收画布。
+本仓库是 Forge Anywhere 的唯一维护位置。开发或本地安装时，在 Chrome 中加载本仓库根目录。由旧目录改为从新目录加载时，浏览器可能分配新的扩展 ID，需要重新设置语言、网站权限和接收画布。
 
 视频回归使用 `fixtures/remux-sample.mp4`，由测试画面和正弦波生成；普通测试无需 FFmpeg。可选再生成方式见 [fixtures/README.md](fixtures/README.md)。

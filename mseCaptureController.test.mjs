@@ -110,7 +110,7 @@ async function fixture({ allowed = true, auto = false } = {}) {
   }
   vm.runInNewContext(code, sandbox)
   return {
-    api: sandbox.inkloomMseController,
+    api: sandbox.forgeMseController,
     calls,
     scripts,
     timers,
@@ -165,7 +165,7 @@ test('prepare registers early scripts only after host permission and refreshes o
   )
   const write = calls.find((x) => x[0] === 'executeScript')[1]
   assert.equal(write.target.tabId, 7)
-  assert.equal(write.args[0], '__inkloom_mse_prepare_v1')
+  assert.equal(write.args[0], '__forge_mse_prepare_v2')
   assert.equal(write.args[1].nonce, 'test-nonce')
   assert.equal(write.args[2], capture.origin)
 })
@@ -260,6 +260,20 @@ test('startup recovery removes an expired interrupted preparation', async () => 
   assert.equal(scripts.length, 0)
 })
 
+test('recovery retires previous capture registrations without touching the media entry', async () => {
+  const f = await fixture({ auto: true })
+  f.scripts.push(
+    { id: 'legacy-auto-main', js: ['mseAutoMarker.js', 'mseCaptureMain.js'] },
+    { id: 'legacy-auto-bridge', js: ['mseCaptureBridge.js'] },
+    { id: 'forge-hover-video', js: ['hoverVideo.js'] }
+  )
+  await f.api.recover()
+  assert.deepEqual(
+    f.scripts.map((script) => script.id).sort(),
+    ['forge-hover-video', 'forge-mse-auto-bridge', 'forge-mse-auto-main']
+  )
+})
+
 test('stop clears only an MSE selection tied to the stopped capture and its badge', async () => {
   const { api, state, calls } = await fixture()
   await api.prepare(7)
@@ -325,19 +339,19 @@ test('enabling automatic capture twice preserves an already authorized document'
 
 test('automatic recovery and disable preserve independently owned media entry scripts', async () => {
   const f = await fixture()
-  f.scripts.push({ id: 'inkloom-hover-video', js: ['hoverVideo.js'] })
+  f.scripts.push({ id: 'forge-hover-video', js: ['hoverVideo.js'] })
   await f.api.setAutoEnabled(true)
   await f.api.authorizeAuto(sender, autoNonce)
   await f.api.recover()
   assert.equal(
-    f.scripts.filter((script) => script.id === 'inkloom-hover-video').length,
+    f.scripts.filter((script) => script.id === 'forge-hover-video').length,
     1
   )
   assert.equal(await f.api.isAuthorizedAuto(sender), true)
   await f.api.setAutoEnabled(false)
   assert.deepEqual(
     f.scripts.map((script) => script.id),
-    ['inkloom-hover-video']
+    ['forge-hover-video']
   )
   assert.equal(
     f.calls.some(

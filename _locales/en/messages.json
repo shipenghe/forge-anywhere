@@ -664,8 +664,8 @@
     "description": "请先在网页选择素材"
   },
   "text_b7b609ecc86e": {
-    "message": "Open a canvas before setting the destination",
-    "description": "请先打开 Inkloom 的画布页面，再设置接收目标"
+    "message": "Open a Forge or Tusi canvas before setting the destination",
+    "description": "请先打开 Forge 或 Tusi 画布，再设置接收目标"
   },
   "text_998ff29284d1": {
     "message": "Grant page access first",

@@ -25,7 +25,7 @@ function candidates({
     ownerDocument: { baseURI: 'https://example.com/page' },
     querySelectorAll: () => sources.map(node),
   }
-  return Array.from(context.__inkloomVideoCandidates.videoCandidates(video))
+  return Array.from(context.__forgeVideoCandidates.videoCandidates(video))
 }
 
 test('only collects direct sources attached to the selected video', () => {

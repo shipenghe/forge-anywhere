@@ -58,7 +58,7 @@ async function fixture({ enabled = true, hasTarget = true } = {}) {
     globalThis.chrome={runtime:{id:'test-id',onMessage:{addListener(fn){globalThis.messageListener=fn},removeListener(fn){if(globalThis.messageListener===fn)delete globalThis.messageListener}},
       async sendMessage(msg){sent.push(msg);return msg.kind==='HOVER_MEDIA_STATE'?{ok:true,...settings}:{ok:true,message:'视频已交给画布'}}},
       storage:{onChanged:{addListener(fn){globalThis.storageListener=fn},removeListener(fn){if(globalThis.storageListener===fn)delete globalThis.storageListener}}}};
-    globalThis.__inkloomVideoCandidates={videoCandidates:()=>['https://cdn.example/video.mp4']};
+    globalThis.__forgeVideoCandidates={videoCandidates:()=>['https://cdn.example/video.mp4']};
     globalThis.eventFor=(target,x=150,y=150)=>({isTrusted:true,target,clientX:x,clientY:y,pointerType:'mouse',
       composedPath(){let p=[];for(let node=target;node;node=node.parentElement)p.push(node);return p}});
     globalThis.clickFor=(trusted=true)=>({isTrusted:trusted,preventDefault(){this.prevented=true},stopPropagation(){this.stopped=true}});
@@ -78,7 +78,7 @@ test('anchors audio to the QQ Music bar and refuses a changed track', async () =
     globalThis.bar=new Element('div'); document.body.append(bar)
     globalThis.track=new Element('audio'); track.currentSrc='https://cdn.example/one.mp3'
     document.body.append(track)
-    globalThis.__inkloomMediaFallback={audioPlayer: el=>el===bar ? {element:track,anchor:bar,control:bar} : null}
+    globalThis.__forgeMediaFallback={audioPlayer: el=>el===bar ? {element:track,anchor:bar,control:bar} : null}
   `)
   await f.ctx.listeners.contextmenu(f.ctx.eventFor(f.ctx.bar))
   assert.equal(f.ctx.created[0].style.display, 'block')
@@ -109,7 +109,7 @@ test('reveals the entry for a playing body audio controlled by a compact player'
   `)
   try {
     assert.equal(
-      f.ctx.__inkloomMediaFallback.audioPlayer(f.ctx.control)?.element,
+      f.ctx.__forgeMediaFallback.audioPlayer(f.ctx.control)?.element,
       f.ctx.track
     )
     await f.ctx.listeners.contextmenu(f.ctx.eventFor(f.ctx.control, 120, 120))
@@ -156,7 +156,7 @@ test('anchors the right-click button to the sibling painting a loaded image and 
     const [send] = f.ctx.sent.filter((m) => m.kind === 'HOVER_MEDIA_SEND')
     assert.equal(send?.url, f.ctx.image.currentSrc)
     assert.equal(send?.mediaKind, 'image')
-    assert.equal(f.ctx.__inkloomSelectedImage, f.ctx.image)
+    assert.equal(f.ctx.__forgeSelectedImage, f.ctx.image)
   } finally {
     f.ctx.__forgeHoverVideoCleanup()
   }
@@ -330,7 +330,7 @@ test('recognizes the Pexels photo beneath its gradient overlay and keeps the sit
   await f.ctx.created[2].listeners.click(f.ctx.clickFor(true))
   const sent = f.ctx.sent.find((m) => m.kind === 'HOVER_MEDIA_SEND')
   assert.equal(sent.url, f.ctx.image.currentSrc)
-  assert.equal(f.ctx.__inkloomSelectedImage, f.ctx.image)
+  assert.equal(f.ctx.__forgeSelectedImage, f.ctx.image)
   f.ctx.messageListener(
     { kind: 'HOVER_MEDIA_STOP' },
     { id: 'test-id' },
@@ -542,7 +542,7 @@ test('reveals an image entry only on trusted right-click and preserves the page 
   assert.equal(sent.url, 'https://image.example/one.png')
   assert.equal(sent.displayUrl, sent.url)
   assert.equal(sent.videoCandidates, undefined)
-  assert.equal(f.ctx.__inkloomSelectedImage, f.ctx.image)
+  assert.equal(f.ctx.__forgeSelectedImage, f.ctx.image)
   f.ctx.messageListener(
     { kind: 'HOVER_MEDIA_STOP' },
     { id: 'test-id' },
@@ -738,7 +738,7 @@ test('long inline images use a bounded local blob URL that survives until handof
   assert.equal(sent.url, 'blob:https://image.example/inline')
   assert.equal(sent.displayUrl, sent.url)
   assert.equal(sent.mediaKind, 'image')
-  assert.equal(f.ctx.__inkloomSelectedImage, f.ctx.image)
+  assert.equal(f.ctx.__forgeSelectedImage, f.ctx.image)
   assert.equal(
     revoked.length,
     0,

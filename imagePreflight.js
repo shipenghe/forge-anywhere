@@ -1,7 +1,7 @@
-// Check the static image formats Inkloom accepts. The background worker can
+// Check the static image formats Forge accepts. The background worker can
 // also convert a verified static AVIF when it has to fetch the original file.
 ;(() => {
-  if (globalThis.__inkloomImagePreflight) return
+  if (globalThis.__forgeImagePreflight) return
   const MAX_AVIF_BYTES = 16 * 1024 * 1024
   const MAX_AVIF_PIXELS = 16 * 1024 * 1024
   const MAX_AVIF_SIDE = 8192
@@ -187,7 +187,7 @@
     return blob
   }
 
-  globalThis.__inkloomImagePreflight = {
+  globalThis.__forgeImagePreflight = {
     validate,
     formatOf,
     avifConversionAvailable,

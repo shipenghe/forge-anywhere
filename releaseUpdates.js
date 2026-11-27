@@ -1,18 +1,16 @@
 ;(() => {
-  // Keep the existing endpoint first while the repository is being renamed.
-  const repositories = [
-    'shipenghe/inkloom-forge-anywhere',
-    'shipenghe/forge-anywhere',
-  ]
+  const repository = 'shipenghe/forge-anywhere'
+  const latestReleaseUrl = `https://api.github.com/repos/${repository}/releases/latest`
+  const releasesUrl = `https://github.com/${repository}/releases`
   const cacheKey = 'forgeReleaseCheck'
   const popupCacheTtl = 5 * 60 * 1000
   let pendingCheck
 
-  async function fetchReleaseFrom(repository) {
-    const response = await fetch(
-      `https://api.github.com/repos/${repository}/releases/latest`,
-      { credentials: 'omit', cache: 'no-cache' }
-    ).catch(() => null)
+  async function fetchRelease() {
+    const response = await fetch(latestReleaseUrl, {
+      credentials: 'omit',
+      cache: 'no-cache',
+    }).catch(() => null)
     if (!response?.ok) return null
     const { tag_name: tag, draft, prerelease, assets } = await response.json()
     if (
@@ -24,37 +22,21 @@
       return null
 
     const fileName = `Forge-Anywhere-${tag}.zip`
+    const downloadUrl = `${releasesUrl}/download/${tag}/${fileName}`
     const asset = Array.isArray(assets)
       ? assets.find(
           (item) =>
             item.name === fileName &&
             item.state === 'uploaded' &&
-            repositories.some(
-              (name) =>
-                item.browser_download_url ===
-                `https://github.com/${name}/releases/download/${tag}/${fileName}`
-            )
+            item.browser_download_url === downloadUrl
         )
       : null
     if (!asset) return null
-    const actualRepository = repositories.find((name) =>
-      asset.browser_download_url.startsWith(
-        `https://github.com/${name}/releases/download/`
-      )
-    )
     return {
       version: tag.slice(1),
-      downloadUrl: asset.browser_download_url,
-      releaseUrl: `https://github.com/${actualRepository}/releases/tag/${tag}`,
+      downloadUrl,
+      releaseUrl: `${releasesUrl}/tag/${tag}`,
     }
-  }
-
-  async function fetchRelease() {
-    for (const repository of repositories) {
-      const release = await fetchReleaseFrom(repository).catch(() => null)
-      if (release) return release
-    }
-    return null
   }
 
   async function fetchAndCacheRelease() {
@@ -72,7 +54,7 @@
       const cached = saved[cacheKey]
       if (
         !pendingCheck &&
-        cached?.release?.releaseUrl &&
+        cached?.release?.releaseUrl?.startsWith(`${releasesUrl}/tag/`) &&
         Date.now() - cached.checkedAt < popupCacheTtl
       )
         return cached.release

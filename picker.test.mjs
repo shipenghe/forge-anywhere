@@ -52,14 +52,14 @@ function fixture() {
       elementsFromPoint() {return hits}
     }
     globalThis.chrome = {runtime:{sendMessage:async msg => {sent.push(msg); return {ok:true}}}}
-    globalThis.__inkloomVideoCandidates = {videoCandidates:()=>[]}
+    globalThis.__forgeVideoCandidates = {videoCandidates:()=>[]}
     globalThis.makeEvent = target => ({target,clientX:50,clientY:50,preventDefault(){},stopImmediatePropagation(){}, composedPath(){const path=[]; for(let node=target;node;node=node.parentElement) path.push(node);return path}})
   `,
     ctx
   )
   ctx.location = { hostname: 'fixture.test' }
   vm.runInContext(fallback, ctx)
-  ctx.__inkloomMediaFallback.imageUrl = (element) => element.url
+  ctx.__forgeMediaFallback.imageUrl = (element) => element.url
   vm.runInContext(code, ctx)
   return {
     run: (source) => vm.runInContext(source, ctx),
@@ -181,7 +181,7 @@ test('selects a transparent loaded image only when its hit sibling paints that e
   await f.click(f.ctx.image)
   assert.equal(f.ctx.sent[0]?.mediaKind, 'image')
   assert.equal(f.ctx.sent[0]?.url, f.ctx.image.currentSrc)
-  assert.equal(f.ctx.__inkloomSelectedImage, f.ctx.image)
+  assert.equal(f.ctx.__forgeSelectedImage, f.ctx.image)
 })
 
 test('direct video hit retains video selection and Escape cancels', async () => {

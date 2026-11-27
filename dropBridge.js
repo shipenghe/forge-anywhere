@@ -4,11 +4,11 @@
   if (globalThis.ForgeI18n) await globalThis.ForgeI18n.ready
   const bridgeVersion = chrome.runtime.getManifest().version
   if (globalThis.__forgeDropBridge?.version === bridgeVersion) return
-  globalThis.__forgeDropBridge?.stop()
+  globalThis.__forgeDropBridge?.stop?.()
   // Legacy bridges expose only a boolean and cannot remove their listener.
   // A new request kind keeps those listeners from answering new transfers.
   const REQUEST_KIND = 'FORGE_DROP_REQUEST_V2'
-  const CHANNEL = 'inkloom-media-import-v1'
+  const CHANNEL = 'forge-media-import-v2'
   const MAX_SIZE = 200 * 1024 * 1024
   const MAX_ENCODED_CHUNK_LENGTH = 1024 * 1024
   const TIMEOUT = 120_000
@@ -281,7 +281,7 @@
     })
   }
 
-  // Existing Inkloom upload UI renders the original filename in its toast and
+  // Existing Forge upload UI renders the original filename in its toast and
   // then in the new node. Observe only newly added matching elements inside
   // this canvas. Seeing a filename indicates handling started, not success.
   function watchCanvasHandling(root, filename, expectedCanvasId) {

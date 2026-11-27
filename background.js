@@ -1,4 +1,4 @@
-const CHANNEL = 'inkloom-media-import-v1'
+const CHANNEL = 'forge-media-import-v2'
 const CHUNK_SIZE = 192 * 1024
 const MAX_TRANSFER_SIZE = 200 * 1024 * 1024
 const CONTEXT_MENU_ID = 'send-media-to-canvas'
@@ -23,7 +23,7 @@ if (typeof importScripts === 'function')
     'videoPlayback.js'
   )
 const t = (value) => globalThis.ForgeI18n?.text(value) ?? value
-void globalThis.inkloomMseController?.recover().catch(() => {})
+void globalThis.forgeMseController?.recover().catch(() => {})
 void globalThis.forgeMediaEntryController?.recover().catch(() => {})
 let transfer = null
 let targetGeneration = 0
@@ -318,7 +318,7 @@ async function contextStatus(tabId, message, failed) {
     chrome.scripting.executeScript({
       target: { tabId },
       func: (value, isError) => {
-        const id = '__inkloom_context_status'
+        const id = '__forge_context_status'
         document.getElementById(id)?.remove()
         const node = document.createElement('div')
         node.id = id
@@ -567,7 +567,7 @@ async function boundedBlob(response, mediaKind, convertAvif = false) {
         header.set(part, headerSize)
         headerSize += part.length
         if (headerSize === header.length) {
-          const image = globalThis.__inkloomImagePreflight
+          const image = globalThis.__forgeImagePreflight
           const format = image.formatOf(header)
           if (
             format === 'avif' &&
@@ -611,7 +611,7 @@ async function completeMp4(blob, expectedDuration) {
     if (type === 'moof') {
       // An initialization segment alone cannot prove a fragmented file is
       // complete. Compare its full duration with the selected player.
-      return !!(await globalThis.__inkloomMseRemux?.matchesFragmentedVideoDuration?.(
+      return !!(await globalThis.__forgeMseRemux?.matchesFragmentedVideoDuration?.(
         blob,
         expectedDuration
       ))
@@ -864,7 +864,7 @@ async function captureRequest(capture, kind, extra = {}) {
 
 async function automaticCaptureFor(selection) {
   if (selection.mediaKind !== 'video' || selection.frameId > 0) return null
-  const controller = globalThis.inkloomMseController
+  const controller = globalThis.forgeMseController
   if (!(await controller?.autoEnabled?.())) return null
   let capture = await controller.getAutoCapture(selection.tabId)
   if (!capture) {
@@ -965,9 +965,9 @@ async function importCapturedVideo(t, capture) {
     })
   }
   if (size !== snapshot.size) throw new Error('采集的视频片段数据不完整')
-  if (!globalThis.__inkloomMseRemux)
+  if (!globalThis.__forgeMseRemux)
     throw new Error('视频组装模块未加载，请重新加载插件')
-  const clip = await globalThis.__inkloomMseRemux.remuxCapturedVideo(streams, {
+  const clip = await globalThis.__forgeMseRemux.remuxCapturedVideo(streams, {
     requireAudio: streams.some((stream) => /^audio\//i.test(stream.mime)),
   })
   if (!(clip.blob instanceof Blob) || !clip.blob.size || clip.blob.size > limit)
@@ -1048,7 +1048,7 @@ async function runImport(contextSelection, existingTransfer) {
       )
         throw new Error('分段采集已断开，请重新开启并选择视频')
       clipHasAudio = await importCapturedVideo(t, capture)
-      await globalThis.inkloomMseController.stop().catch(() => {})
+      await globalThis.forgeMseController.stop().catch(() => {})
     } else if (await tryPageMedia(selection, t)) {
       // The source page already delivered the image or cached audio.
     } else if (selection.url.startsWith('blob:')) {
@@ -1090,7 +1090,7 @@ async function runImport(contextSelection, existingTransfer) {
         } else {
           const capture = await automaticCaptureFor(selection)
           if (!capture) {
-            const controller = globalThis.inkloomMseController
+            const controller = globalThis.forgeMseController
             const denied = await controller?.getAutoDenial?.(selection.tabId)
             if (denied?.reason === 'CAPTURE_LIMIT')
               throw new Error('视频页过多，请关闭其他视频页后刷新')
@@ -1175,7 +1175,7 @@ async function runImport(contextSelection, existingTransfer) {
         blob = await alternateVideo(selection)
       }
       if (selection.mediaKind === 'image')
-        blob = await globalThis.__inkloomImagePreflight.validate(blob, {
+        blob = await globalThis.__forgeImagePreflight.validate(blob, {
           convertAvif,
         })
       await deliverBlob(t, blob)
@@ -1238,7 +1238,7 @@ async function runImport(contextSelection, existingTransfer) {
       }).catch(() => {})
     await abortTransfer(t)
     if (t.mseFrozen && !t.autoCapture) {
-      await globalThis.inkloomMseController.stop().catch(() => {})
+      await globalThis.forgeMseController.stop().catch(() => {})
       await save({ selection: null }).catch(() => {})
       if (!t.begun)
         throw new Error(
@@ -1293,8 +1293,8 @@ async function contextSelection(info, tab) {
     await chrome.scripting.executeScript({
       target,
       func: () => {
-        delete globalThis.__inkloomSelectedImage
-        delete globalThis.__inkloomSelectedVideo
+        delete globalThis.__forgeSelectedImage
+        delete globalThis.__forgeSelectedVideo
       },
     })
   } catch {}
@@ -1304,7 +1304,7 @@ async function contextSelection(info, tab) {
       const results = await chrome.scripting.executeScript({
         target,
         func: (linkUrl) =>
-          globalThis.__inkloomLinkedMedia?.linkedMedia(linkUrl) || null,
+          globalThis.__forgeLinkedMedia?.linkedMedia(linkUrl) || null,
         args: [info.linkUrl],
       })
       candidate = results[0]?.result
@@ -1345,7 +1345,7 @@ async function contextSelection(info, tab) {
           )
           if (matches.length !== 1) return srcUrl
           return (
-            globalThis.__inkloomMediaFallback?.imageUrl(matches[0]) || srcUrl
+            globalThis.__forgeMediaFallback?.imageUrl(matches[0]) || srcUrl
           )
         },
         args: [url],
@@ -1371,7 +1371,7 @@ async function contextSelection(info, tab) {
           )
           if (matches.length !== 1) return []
           return (
-            globalThis.__inkloomVideoCandidates?.videoCandidates(matches[0]) ||
+            globalThis.__forgeVideoCandidates?.videoCandidates(matches[0]) ||
             []
           )
         },
@@ -1492,7 +1492,7 @@ async function sendFromContextMenu(info, tab) {
             existing.selection.tabId === existing.mseCapture.tabId &&
             existing.selection.documentId === existing.mseCapture.documentId
           )
-            await globalThis.inkloomMseController?.stop().catch(() => {})
+            await globalThis.forgeMseController?.stop().catch(() => {})
           await chrome.action.setBadgeText({ text: '1' })
           await chrome.action.setBadgeBackgroundColor({ color: '#1a73e8' })
           await contextStatus(tab.id, '请打开插件授权', false)
@@ -1538,7 +1538,7 @@ async function sendFromContextMenu(info, tab) {
         current.selection.tabId === current.mseCapture.tabId &&
         current.selection.documentId === current.mseCapture.documentId
       ) {
-        await globalThis.inkloomMseController?.stop().catch(() => {})
+        await globalThis.forgeMseController?.stop().catch(() => {})
         const remaining = (await state()).selection
         if (
           remaining?.mse &&
@@ -1569,7 +1569,7 @@ async function sendFromContextMenu(info, tab) {
           existing.selection.tabId === existing.mseCapture.tabId &&
           existing.selection.documentId === existing.mseCapture.documentId
         )
-          await globalThis.inkloomMseController?.stop().catch(() => {})
+          await globalThis.forgeMseController?.stop().catch(() => {})
         await chrome.action.setBadgeText({ text: '1' })
         await chrome.action.setBadgeBackgroundColor({ color: '#1a73e8' })
         await contextStatus(tab.id, '请打开插件授权', false)
@@ -1621,7 +1621,7 @@ async function handle(message, sender) {
       throw new Error('来源页面已失效')
     const legacy = message.kind.startsWith('HOVER_VIDEO_')
     const enabled =
-      !legacy || !!(await globalThis.inkloomMseController?.autoEnabled?.())
+      !legacy || !!(await globalThis.forgeMseController?.autoEnabled?.())
     if (message.kind.endsWith('_STATE')) {
       const target = (await state()).target
       return {
@@ -1725,7 +1725,7 @@ async function handle(message, sender) {
           current.selection.tabId === capture.tabId &&
           current.selection.documentId === capture.documentId
         )
-          await globalThis.inkloomMseController?.stop().catch(() => {})
+          await globalThis.forgeMseController?.stop().catch(() => {})
         await chrome.action.setBadgeText({ text: '1' })
         await chrome.action.setBadgeBackgroundColor({ color: '#1a73e8' })
         return { ok: false, error: '请打开插件授权', code: error.code }
@@ -1734,7 +1734,7 @@ async function handle(message, sender) {
     }
   }
   if (message.kind === 'MSE_AUTHORIZE') {
-    const controller = globalThis.inkloomMseController
+    const controller = globalThis.forgeMseController
     const allowed =
       message.auto === true
         ? await controller?.authorizeAuto?.(sender, message.nonce)
@@ -1805,7 +1805,7 @@ async function handle(message, sender) {
         existing.selection.tabId === capture.tabId &&
         existing.selection.documentId === capture.documentId
       )
-        await globalThis.inkloomMseController?.stop().catch(() => {})
+        await globalThis.forgeMseController?.stop().catch(() => {})
       await chrome.action.setBadgeText({ text: '1' })
       await chrome.action.setBadgeBackgroundColor({ color: '#1a73e8' })
       if (mse)
@@ -1900,13 +1900,13 @@ async function handle(message, sender) {
       ok: true,
       ...(await state()),
       autoCaptureEnabled:
-        !!(await globalThis.inkloomMseController?.autoEnabled?.()),
+        !!(await globalThis.forgeMseController?.autoEnabled?.()),
       busy: !!transfer,
     }
   if (message.kind === 'SET_AUTO_CAPTURE') {
     if (typeof message.enabled !== 'boolean') throw new Error('设置无效')
     if (transfer) throw new Error('正在导入素材，请稍后重试')
-    await globalThis.inkloomMseController.setAutoEnabled(message.enabled)
+    await globalThis.forgeMseController.setAutoEnabled(message.enabled)
     return { ok: true }
   }
   if (message.kind === 'PREPARE_MSE') {
@@ -1914,12 +1914,12 @@ async function handle(message, sender) {
     const target = await currentTarget()
     if (target.tabId === message.tabId)
       throw new Error('请切换到视频网页后开启分段采集')
-    await globalThis.inkloomMseController.prepare(message.tabId)
+    await globalThis.forgeMseController.prepare(message.tabId)
     return { ok: true }
   }
   if (message.kind === 'STOP_MSE') {
     if (transfer) throw new Error('正在导入素材，请稍后重试')
-    await globalThis.inkloomMseController.stop()
+    await globalThis.forgeMseController.stop()
     return { ok: true }
   }
   if (message.kind === 'SET_TARGET') {
@@ -1928,7 +1928,7 @@ async function handle(message, sender) {
     const tab = await chrome.tabs.get(message.tabId)
     const canvasId = targetUrl(tab.url)
     if (!canvasId)
-      throw new Error('请先打开 Inkloom 的画布页面，再设置接收目标')
+      throw new Error('请先打开 Forge 或 Tusi 画布，再设置接收目标')
     let injected
     try {
       injected = await chrome.scripting.executeScript({
@@ -2068,12 +2068,12 @@ chrome.runtime.onStartup.addListener(() => {
 chrome.contextMenus.onClicked.addListener(sendFromContextMenu)
 chrome.tabs.onRemoved.addListener((tabId) => {
   void invalidateTarget(tabId)
-  void globalThis.inkloomMseController?.onTabRemoved(tabId)
+  void globalThis.forgeMseController?.onTabRemoved(tabId)
 })
 chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
   if (changeInfo.status === 'loading' || changeInfo.url)
     void invalidateTarget(tabId, changeInfo)
-  void globalThis.inkloomMseController?.onTabUpdated(tabId, changeInfo)
+  void globalThis.forgeMseController?.onTabUpdated(tabId, changeInfo)
   void globalThis.forgeMediaEntryController
     ?.onTabUpdated(tabId, changeInfo)
     .catch(() => {})

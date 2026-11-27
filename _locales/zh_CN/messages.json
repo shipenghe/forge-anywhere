@@ -664,8 +664,8 @@
     "description": "请先在网页选择素材"
   },
   "text_b7b609ecc86e": {
-    "message": "请先打开 Inkloom 的画布页面，再设置接收目标",
-    "description": "请先打开 Inkloom 的画布页面，再设置接收目标"
+    "message": "请先打开 Forge 或 Tusi 画布，再设置接收目标",
+    "description": "请先打开 Forge 或 Tusi 画布，再设置接收目标"
   },
   "text_998ff29284d1": {
     "message": "请先授权访问当前网页",

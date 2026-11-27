@@ -263,16 +263,16 @@ test('the checked-in classic worker bundle exposes the same remux API without im
   )
   runInThisContext(bundle, { filename: 'mseRemux.bundle.js' })
   assert.equal(
-    typeof globalThis.__inkloomMseRemux.remuxCapturedVideo,
+    typeof globalThis.__forgeMseRemux.remuxCapturedVideo,
     'function'
   )
-  const result = await globalThis.__inkloomMseRemux.remuxCapturedVideo([
+  const result = await globalThis.__forgeMseRemux.remuxCapturedVideo([
     stream('video', video),
   ])
   assert.equal(result.blob.type, 'video/mp4')
   assert.equal(result.hasAudio, false)
   await assert.rejects(
-    globalThis.__inkloomMseRemux.remuxCapturedVideo([
+    globalThis.__forgeMseRemux.remuxCapturedVideo([
       {
         ...stream('video', video),
         timestampOffset: 2,
@@ -282,7 +282,7 @@ test('the checked-in classic worker bundle exposes the same remux API without im
     ]),
     /关键帧/
   )
-  delete globalThis.__inkloomMseRemux
+  delete globalThis.__forgeMseRemux
 })
 
 test('trims audio that starts early while preserving alignment', async () => {

@@ -1,9 +1,9 @@
 // Installed in MAIN world only on sites the user has authorized for capture.
 // Page messages and bytes remain untrusted; the extension validates its own state.
 ;(() => {
-  if (globalThis.__inkloomMseCapture) return
-  const automatic = globalThis.__inkloomMseAutoStart === true
-  delete globalThis.__inkloomMseAutoStart
+  if (globalThis.__forgeMseCapture) return
+  const automatic = globalThis.__forgeMseAutoStart === true
+  delete globalThis.__forgeMseAutoStart
   let marker
   if (automatic) {
     try {
@@ -19,8 +19,8 @@
     }
   } else {
     try {
-      const raw = sessionStorage.getItem('__inkloom_mse_prepare_v1')
-      sessionStorage.removeItem('__inkloom_mse_prepare_v1')
+      const raw = sessionStorage.getItem('__forge_mse_prepare_v2')
+      sessionStorage.removeItem('__forge_mse_prepare_v2')
       marker = JSON.parse(raw || 'null')
     } catch {
       return
@@ -401,7 +401,7 @@
         if (automatic && !hasMedia) {
           hasMedia = true
           try {
-            window.postMessage({ __inkloomMse: 'available' }, '*')
+            window.postMessage({ __forgeMse: 'available' }, '*')
           } catch {}
         }
       } else if (tracks) unsupportedSources.add(this)
@@ -710,7 +710,7 @@
       SourceBuffer.prototype.abort = abort
     window.removeEventListener('message', handleMessage)
     window.removeEventListener('pagehide', stop)
-    delete globalThis.__inkloomMseCapture
+    delete globalThis.__forgeMseCapture
   }
   const wrappedCreate = URL.createObjectURL
   const wrappedRevoke = URL.revokeObjectURL
@@ -719,7 +719,7 @@
   const wrappedChange = SourceBuffer.prototype.changeType
   const wrappedAbort = SourceBuffer.prototype.abort
   function handleMessage(event) {
-    if (event.source !== window || event.data?.__inkloomMse !== 'request')
+    if (event.source !== window || event.data?.__forgeMse !== 'request')
       return
     const { id, kind, url, track, part, offset, length } = event.data
     if (typeof id !== 'string' || id.length > 128) return
@@ -747,11 +747,11 @@
         )
       )
         return
-      window.postMessage({ __inkloomMse: 'response', id, ok: true, value }, '*')
+      window.postMessage({ __forgeMse: 'response', id, ok: true, value }, '*')
     } catch (error) {
       window.postMessage(
         {
-          __inkloomMse: 'response',
+          __forgeMse: 'response',
           id,
           ok: false,
           error: error?.message || '视频采集失败',
@@ -762,5 +762,5 @@
   }
   window.addEventListener('message', handleMessage)
   window.addEventListener('pagehide', stop, { once: true })
-  globalThis.__inkloomMseCapture = { select, snapshot, read, release, stop }
+  globalThis.__forgeMseCapture = { select, snapshot, read, release, stop }
 })()

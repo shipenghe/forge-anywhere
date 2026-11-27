@@ -1,7 +1,7 @@
 // Blob URLs must be read in the page where they were created.
 ;(() => {
-  if (globalThis.__inkloomMediaSource) return
-  globalThis.__inkloomMediaSource = true
+  if (globalThis.__forgeMediaSource) return
+  globalThis.__forgeMediaSource = true
   function encode(bytes) {
     let result = ''
     for (let start = 0; start < bytes.length; start += 0x8000) {
@@ -22,10 +22,10 @@
       const matches = (element) =>
         element?.isConnected && (element.currentSrc || element.src) === url
       let media = image
-        ? globalThis.__inkloomSelectedImage
+        ? globalThis.__forgeSelectedImage
         : audio
         ? null
-        : globalThis.__inkloomSelectedVideo
+        : globalThis.__forgeSelectedVideo
       if (!matches(media)) {
         const candidates = [
           ...document.querySelectorAll(image ? 'img' : message.mediaKind),
@@ -102,7 +102,7 @@
         let blob
         if (message.kind === 'READ_DISPLAYED_IMAGE') {
           const url = message.displayUrl || message.url
-          let image = globalThis.__inkloomSelectedImage
+          let image = globalThis.__forgeSelectedImage
           if (!image?.isConnected || (image.currentSrc || image.src) !== url) {
             const matches = [...document.querySelectorAll('img')].filter(
               (candidate) => (candidate.currentSrc || candidate.src) === url
@@ -201,7 +201,7 @@
         }
         if (blob.size > 200 * 1024 * 1024) throw new Error('媒体文件过大')
         if (message.mediaKind === 'image')
-          await globalThis.__inkloomImagePreflight.validate(blob)
+          await globalThis.__forgeImagePreflight.validate(blob)
         const started = await chrome.runtime.sendMessage({
           kind: 'BLOB_META',
           transferId: message.transferId,
@@ -229,9 +229,9 @@
           transferId: message.transferId,
         })
         if (!result?.ok) throw new Error(result?.error || '发送失败')
-        if (globalThis.__inkloomPickerBlobUrl === message.url) {
+        if (globalThis.__forgePickerBlobUrl === message.url) {
           URL.revokeObjectURL(message.url)
-          delete globalThis.__inkloomPickerBlobUrl
+          delete globalThis.__forgePickerBlobUrl
         }
         sendResponse(result)
       } catch (error) {

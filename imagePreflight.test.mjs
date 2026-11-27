@@ -10,7 +10,7 @@ const source = await readFile(
 const context = vm.createContext({ Uint8Array, DataView })
 vm.runInContext(source, context)
 const validate = (bytes, mime = '') =>
-  context.__inkloomImagePreflight.validate(new Blob([bytes], { type: mime }))
+  context.__forgeImagePreflight.validate(new Blob([bytes], { type: mime }))
 
 function webp(chunk, data) {
   const header = Buffer.alloc(20)
@@ -91,7 +91,7 @@ test('opt-in AVIF conversion refuses animated, incomplete or oversized input bef
   })
   vm.runInContext(source, browser)
   const prepare = (bytes) =>
-    browser.__inkloomImagePreflight.validate(new Blob([bytes]), {
+    browser.__forgeImagePreflight.validate(new Blob([bytes]), {
       convertAvif: true,
     })
   // Check beyond the 32-byte streaming preflight before invoking the decoder.

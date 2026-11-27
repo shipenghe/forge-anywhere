@@ -42,7 +42,7 @@ function setup({
     }
     globalThis.performance = { getEntriesByType() { return [{ type:'${nav}' }] } }
     if (!${marker}) sessionStorage.value = null
-    globalThis.__inkloomMseAutoStart = ${automatic}
+    globalThis.__forgeMseAutoStart = ${automatic}
     globalThis.crypto = { getRandomValues(bytes) { bytes.fill(42); return bytes } }
     globalThis.window = globalThis
     window.innerWidth = 1000; window.innerHeight = 800
@@ -86,23 +86,23 @@ test('keeps only initialization before selection and captures only selected Medi
     at.appendBuffer(concat(box('ftyp'), box('moov'), box('moof', [11]), box('mdat', [12])))
     bt.appendBuffer(concat(box('ftyp'), box('moov')))
     videos.push({ currentSrc: aurl })
-    __inkloomMseCapture.select(aurl)
+    __forgeMseCapture.select(aurl)
     bt.appendBuffer(box('mdat', [66]))
     at.appendBuffer(concat(box('moof', [22]), box('mdat', [23])))
   `)
-  const result = run('__inkloomMseCapture.snapshot()')
+  const result = run('__forgeMseCapture.snapshot()')
   assert.equal(result.tracks.length, 1)
   assert.deepEqual(Array.from(result.tracks[0].parts), [9, 9, 9, 9])
-  assert.equal(run('__inkloomMseCapture.read(0, 2, 0, 9).at(-1)'), 22)
-  assert.equal(run('__inkloomMseCapture.read(0, 3, 0, 9).at(-1)'), 23)
+  assert.equal(run('__forgeMseCapture.read(0, 2, 0, 9).at(-1)'), 22)
+  assert.equal(run('__forgeMseCapture.read(0, 3, 0, 9).at(-1)'), 23)
   assert.equal(
     run(
-      'String.fromCharCode(...__inkloomMseCapture.read(0, 0, 0, 9).slice(4, 8))'
+      'String.fromCharCode(...__forgeMseCapture.read(0, 0, 0, 9).slice(4, 8))'
     ),
     'ftyp'
   )
   assert.throws(
-    () => run('__inkloomMseCapture.read(0, 0, 0, 192 * 1024 + 1)'),
+    () => run('__forgeMseCapture.read(0, 0, 0, 192 * 1024 + 1)'),
     /参数/
   )
 })
@@ -116,14 +116,14 @@ test('reselecting the same video retains its captured bytes, while a different v
     at.appendBuffer(concat(box('ftyp'), box('moov')))
     bt.appendBuffer(concat(box('ftyp'), box('moov')))
     videos.push(visible(aurl), visible(burl))
-    __inkloomMseCapture.select(aurl)
+    __forgeMseCapture.select(aurl)
     at.appendBuffer(concat(box('moof', [31]), box('mdat', [32])))
-    __inkloomMseCapture.select(aurl)
+    __forgeMseCapture.select(aurl)
   `)
-  assert.throws(() => run('__inkloomMseCapture.select(burl)'), /已有正在采集/)
-  const result = run('__inkloomMseCapture.snapshot()')
+  assert.throws(() => run('__forgeMseCapture.select(burl)'), /已有正在采集/)
+  const result = run('__forgeMseCapture.snapshot()')
   assert.deepEqual(Array.from(result.tracks[0].parts), [9, 9, 9, 9])
-  assert.equal(run('__inkloomMseCapture.read(0, 2, 0, 9).at(-1)'), 31)
+  assert.equal(run('__forgeMseCapture.read(0, 2, 0, 9).at(-1)'), 31)
 })
 
 test('reselection requires the exact same unique video and cannot reuse frozen data', () => {
@@ -132,13 +132,13 @@ test('reselection requires the exact same unique video and cannot reuse frozen d
     globalThis.a = new MediaSource(); globalThis.url = URL.createObjectURL(a)
     globalThis.track = a.addSourceBuffer('video/mp4')
     track.appendBuffer(concat(box('ftyp'), box('moov')))
-    videos.push(visible(url)); __inkloomMseCapture.select(url)
+    videos.push(visible(url)); __forgeMseCapture.select(url)
     track.appendBuffer(concat(box('moof'), box('mdat')))
     videos.push(visible(url))
   `)
-  assert.throws(() => run('__inkloomMseCapture.select(url)'), /唯一/)
-  run('videos.pop(); __inkloomMseCapture.snapshot()')
-  assert.throws(() => run('__inkloomMseCapture.select(url)'), /已有正在采集/)
+  assert.throws(() => run('__forgeMseCapture.select(url)'), /唯一/)
+  run('videos.pop(); __forgeMseCapture.snapshot()')
+  assert.throws(() => run('__forgeMseCapture.select(url)'), /已有正在采集/)
 })
 
 test('retains already-buffered segments only for the sole visible video once selected', () => {
@@ -147,13 +147,13 @@ test('retains already-buffered segments only for the sole visible video once sel
     globalThis.a = new MediaSource(); globalThis.url = URL.createObjectURL(a)
     globalThis.track = a.addSourceBuffer('video/mp4'); videos.push(visible(url))
     track.appendBuffer(concat(box('ftyp'),box('moov'),box('moof',[21]),box('mdat',[22])))
-    __inkloomMseCapture.select(url)
+    __forgeMseCapture.select(url)
   `)
   assert.deepEqual(
-    Array.from(run('__inkloomMseCapture.snapshot().tracks[0].parts')),
+    Array.from(run('__forgeMseCapture.snapshot().tracks[0].parts')),
     [9, 9, 9, 9]
   )
-  assert.equal(run('__inkloomMseCapture.read(0, 3, 0, 9).at(-1)'), 22)
+  assert.equal(run('__forgeMseCapture.read(0, 3, 0, 9).at(-1)'), 22)
 })
 
 test('does not retain preselection media when multiple videos are visible', () => {
@@ -165,12 +165,12 @@ test('does not retain preselection media when multiple videos are visible', () =
     videos.push(visible(aurl), visible(burl))
     at.appendBuffer(concat(box('ftyp'),box('moov'),box('moof',[11]),box('mdat',[12])))
     bt.appendBuffer(concat(box('ftyp'),box('moov'),box('moof',[21]),box('mdat',[22])))
-    __inkloomMseCapture.select(aurl)
+    __forgeMseCapture.select(aurl)
   `)
-  assert.throws(() => run('__inkloomMseCapture.snapshot()'), /尚未获取/)
+  assert.throws(() => run('__forgeMseCapture.snapshot()'), /尚未获取/)
   run(`at.appendBuffer(concat(box('moof',[31]),box('mdat',[32])))`)
-  run('__inkloomMseCapture.snapshot()')
-  assert.equal(run('__inkloomMseCapture.read(0, 3, 0, 9).at(-1)'), 32)
+  run('__forgeMseCapture.snapshot()')
+  assert.equal(run('__forgeMseCapture.read(0, 3, 0, 9).at(-1)'), 32)
 })
 
 test('drops preselection data if another video appears or selected element changes', () => {
@@ -180,27 +180,27 @@ test('drops preselection data if another video appears or selected element chang
   ]) {
     const run = setup()
     run(
-      `globalThis.a = new MediaSource(); globalThis.url = URL.createObjectURL(a); globalThis.track = a.addSourceBuffer('video/mp4'); videos.push(visible(url)); track.appendBuffer(concat(box('ftyp'),box('moov'),box('moof'),box('mdat'))); ${change}; __inkloomMseCapture.select(url)`
+      `globalThis.a = new MediaSource(); globalThis.url = URL.createObjectURL(a); globalThis.track = a.addSourceBuffer('video/mp4'); videos.push(visible(url)); track.appendBuffer(concat(box('ftyp'),box('moov'),box('moof'),box('mdat'))); ${change}; __forgeMseCapture.select(url)`
     )
-    assert.throws(() => run('__inkloomMseCapture.snapshot()'), /尚未获取/)
+    assert.throws(() => run('__forgeMseCapture.snapshot()'), /尚未获取/)
   }
 })
 
 test('ignores hidden or offscreen video elements when identifying the sole visible player', () => {
   const run = setup()
   run(
-    `globalThis.a = new MediaSource(); globalThis.url = URL.createObjectURL(a); globalThis.track = a.addSourceBuffer('video/mp4'); videos.push(visible(url), visible('blob:hidden',{display:'none'}), visible('blob:offscreen',{getBoundingClientRect(){return {left:1100,top:0,right:1200,bottom:100,width:100,height:100}}})); track.appendBuffer(concat(box('ftyp'),box('moov'),box('moof'),box('mdat'))); __inkloomMseCapture.select(url)`
+    `globalThis.a = new MediaSource(); globalThis.url = URL.createObjectURL(a); globalThis.track = a.addSourceBuffer('video/mp4'); videos.push(visible(url), visible('blob:hidden',{display:'none'}), visible('blob:offscreen',{getBoundingClientRect(){return {left:1100,top:0,right:1200,bottom:100,width:100,height:100}}})); track.appendBuffer(concat(box('ftyp'),box('moov'),box('moof'),box('mdat'))); __forgeMseCapture.select(url)`
   )
-  assert.equal(run('__inkloomMseCapture.snapshot().tracks.length'), 1)
+  assert.equal(run('__forgeMseCapture.snapshot().tracks.length'), 1)
 })
 
 test('drops older provisional fragments when the shared memory budget would overflow', () => {
   const run = setup()
   run(
-    `globalThis.a = new MediaSource(); globalThis.url = URL.createObjectURL(a); globalThis.track = a.addSourceBuffer('video/mp4'); videos.push(visible(url)); track.appendBuffer(concat(box('ftyp'),box('moov'),box('moof',[11]),box('mdat',[12]))); track.appendBuffer(new Uint8Array(64 * 1024 * 1024 + 1)); track.appendBuffer(concat(box('moof',[21]),box('mdat',[22]))); __inkloomMseCapture.select(url)`
+    `globalThis.a = new MediaSource(); globalThis.url = URL.createObjectURL(a); globalThis.track = a.addSourceBuffer('video/mp4'); videos.push(visible(url)); track.appendBuffer(concat(box('ftyp'),box('moov'),box('moof',[11]),box('mdat',[12]))); track.appendBuffer(new Uint8Array(64 * 1024 * 1024 + 1)); track.appendBuffer(concat(box('moof',[21]),box('mdat',[22]))); __forgeMseCapture.select(url)`
   )
-  run('__inkloomMseCapture.snapshot()')
-  assert.equal(run('__inkloomMseCapture.read(0, 3, 0, 9).at(-1)'), 22)
+  run('__forgeMseCapture.snapshot()')
+  assert.equal(run('__forgeMseCapture.read(0, 3, 0, 9).at(-1)'), 22)
 })
 
 test('rejects ambiguous videos, unknown players, missing initialization and missing segments', () => {
@@ -208,13 +208,13 @@ test('rejects ambiguous videos, unknown players, missing initialization and miss
   run(
     `globalThis.a = new MediaSource(); globalThis.url = URL.createObjectURL(a); globalThis.track = a.addSourceBuffer('video/mp4'); videos.push({currentSrc:url}, {currentSrc:url})`
   )
-  assert.throws(() => run('__inkloomMseCapture.select(url)'), /唯一/)
+  assert.throws(() => run('__forgeMseCapture.select(url)'), /唯一/)
   run('videos.pop()')
-  assert.throws(() => run('__inkloomMseCapture.select(url)'), /初始化/)
+  assert.throws(() => run('__forgeMseCapture.select(url)'), /初始化/)
   run(
-    "track.appendBuffer(concat(box('ftyp'), box('moov'))); __inkloomMseCapture.select(url)"
+    "track.appendBuffer(concat(box('ftyp'), box('moov'))); __forgeMseCapture.select(url)"
   )
-  assert.throws(() => run('__inkloomMseCapture.snapshot()'), /尚未获取/)
+  assert.throws(() => run('__forgeMseCapture.snapshot()'), /尚未获取/)
 })
 
 test('keeps a revoked MediaSource URL associated with its already attached video', () => {
@@ -224,17 +224,17 @@ test('keeps a revoked MediaSource URL associated with its already attached video
     globalThis.track = a.addSourceBuffer('video/mp4')
     track.appendBuffer(concat(box('ftyp'), box('moov')))
     videos.push({currentSrc:url}); URL.revokeObjectURL(url)
-    __inkloomMseCapture.select(url)
+    __forgeMseCapture.select(url)
     track.appendBuffer(concat(box('moof'),box('mdat')))
   `)
-  assert.equal(run('__inkloomMseCapture.snapshot().tracks.length'), 1)
+  assert.equal(run('__forgeMseCapture.snapshot().tracks.length'), 1)
 })
 
 test('distinguishes an unknown player from a known player without media tracks', () => {
   const unknown = setup()
   unknown('videos.push({currentSrc:"blob:fixture/unknown"})')
   assert.throws(
-    () => unknown('__inkloomMseCapture.select("blob:fixture/unknown")'),
+    () => unknown('__forgeMseCapture.select("blob:fixture/unknown")'),
     /无法关联该视频的播放器/
   )
   const pending = setup()
@@ -242,7 +242,7 @@ test('distinguishes an unknown player from a known player without media tracks',
     'globalThis.a = new MediaSource(); globalThis.url = URL.createObjectURL(a); videos.push({currentSrc:url})'
   )
   assert.throws(
-    () => pending('__inkloomMseCapture.select(url)'),
+    () => pending('__forgeMseCapture.select(url)'),
     /尚未加载媒体轨道/
   )
 })
@@ -257,11 +257,11 @@ test('bounds retained MediaSource URL associations', () => {
     videos.push({currentSrc:urls[64]})
   `)
   assert.throws(
-    () => run('__inkloomMseCapture.select(urls[64])'),
+    () => run('__forgeMseCapture.select(urls[64])'),
     /无法关联该视频的播放器/
   )
-  run('videos[0].currentSrc = urls[0]; __inkloomMseCapture.select(urls[0])')
-  assert.equal(run('__inkloomMseCapture.snapshot instanceof Function'), true)
+  run('videos[0].currentSrc = urls[0]; __forgeMseCapture.select(urls[0])')
+  assert.equal(run('__forgeMseCapture.snapshot instanceof Function'), true)
 })
 
 test('tracks a new URL for an existing source even at the source limit', () => {
@@ -272,20 +272,20 @@ test('tracks a new URL for an existing source even at the source limit', () => {
     globalThis.track = sources[0].addSourceBuffer('video/mp4')
     track.appendBuffer(concat(box('ftyp'),box('moov')))
     globalThis.again = URL.createObjectURL(sources[0]); videos.push({currentSrc:again})
-    __inkloomMseCapture.select(again)
+    __forgeMseCapture.select(again)
     track.appendBuffer(concat(box('moof'),box('mdat')))
   `)
-  assert.equal(run('__inkloomMseCapture.snapshot().tracks.length'), 1)
+  assert.equal(run('__forgeMseCapture.snapshot().tracks.length'), 1)
 })
 
 test('rejects a changed selected source and releases hooks on stop', () => {
   const run = setup()
   run(
-    `globalThis.a = new MediaSource(); globalThis.url = URL.createObjectURL(a); globalThis.track = a.addSourceBuffer('video/mp4'); track.appendBuffer(concat(box('ftyp'),box('moov'))); videos.push({ currentSrc: url }); __inkloomMseCapture.select(url); track.appendBuffer(box('mdat')); videos[0].currentSrc = 'blob:different'`
+    `globalThis.a = new MediaSource(); globalThis.url = URL.createObjectURL(a); globalThis.track = a.addSourceBuffer('video/mp4'); track.appendBuffer(concat(box('ftyp'),box('moov'))); videos.push({ currentSrc: url }); __forgeMseCapture.select(url); track.appendBuffer(box('mdat')); videos[0].currentSrc = 'blob:different'`
   )
-  assert.throws(() => run('__inkloomMseCapture.snapshot()'), /变化/)
-  run('__inkloomMseCapture.stop()')
-  assert.equal(run('typeof __inkloomMseCapture'), 'undefined')
+  assert.throws(() => run('__forgeMseCapture.snapshot()'), /变化/)
+  run('__forgeMseCapture.stop()')
+  assert.equal(run('typeof __forgeMseCapture'), 'undefined')
   assert.equal(run('listeners.has("message")'), false)
 })
 
@@ -298,13 +298,13 @@ test('rejects a selected video removed from the document even if its URL is unch
     track.appendBuffer(concat(box('ftyp'), box('moov')))
     globalThis.video = visible(url)
     videos.push(video)
-    __inkloomMseCapture.select(url)
+    __forgeMseCapture.select(url)
     track.appendBuffer(concat(box('moof'), box('mdat')))
     video.isConnected = false
   `)
-  assert.throws(() => run('__inkloomMseCapture.snapshot()'), /视频来源已变化/)
+  assert.throws(() => run('__forgeMseCapture.snapshot()'), /视频来源已变化/)
   run('video.isConnected = true')
-  assert.throws(() => run('__inkloomMseCapture.snapshot()'), /视频来源已变化/)
+  assert.throws(() => run('__forgeMseCapture.snapshot()'), /视频来源已变化/)
 })
 
 test('does not mistake partial MP4 boxes or mixed initialization/media as full preselected media', () => {
@@ -312,7 +312,7 @@ test('does not mistake partial MP4 boxes or mixed initialization/media as full p
   run(
     `globalThis.a = new MediaSource(); globalThis.url = URL.createObjectURL(a); globalThis.track = a.addSourceBuffer('video/mp4'); videos.push({currentSrc:url}); track.appendBuffer(new Uint8Array([0, 0, 0, 20, 102, 116, 121, 112]));`
   )
-  assert.throws(() => run('__inkloomMseCapture.select(url)'), /初始化/)
+  assert.throws(() => run('__forgeMseCapture.select(url)'), /初始化/)
 })
 
 test('retains initialization and media boxes across append boundaries', () => {
@@ -325,13 +325,13 @@ test('retains initialization and media boxes across append boundaries', () => {
     track.appendBuffer(init.slice(0,5))
     track.appendBuffer(init.slice(5,-1))
     track.appendBuffer(concat(init.slice(-1),media.slice(0,12)))
-    __inkloomMseCapture.select(url)
+    __forgeMseCapture.select(url)
     track.appendBuffer(media.slice(12))
   `)
-  const result = run('__inkloomMseCapture.snapshot()')
+  const result = run('__forgeMseCapture.snapshot()')
   assert.deepEqual(Array.from(result.tracks[0].parts), [9, 10, 9, 10])
-  assert.equal(run('__inkloomMseCapture.read(0, 1, 8, 2).at(-1)'), 12)
-  assert.equal(run('__inkloomMseCapture.read(0, 3, 8, 2).at(-1)'), 23)
+  assert.equal(run('__forgeMseCapture.read(0, 1, 8, 2).at(-1)'), 12)
+  assert.equal(run('__forgeMseCapture.read(0, 3, 8, 2).at(-1)'), 23)
 })
 
 test('remuxes real MP4 initialization without an appended ftyp box', async () => {
@@ -363,13 +363,13 @@ test('remuxes real MP4 initialization without an appended ftyp box', async () =>
     const track = input.addSourceBuffer('video/mp4'); videos.push(visible(url))
     track.appendBuffer(Uint8Array.from(${JSON.stringify(
       payload
-    )})); __inkloomMseCapture.select(url)
+    )})); __forgeMseCapture.select(url)
   `)
   const {
     tracks: [track],
-  } = run('__inkloomMseCapture.snapshot()')
+  } = run('__forgeMseCapture.snapshot()')
   const chunks = Array.from(track.parts, (length, index) =>
-    Uint8Array.from(run(`__inkloomMseCapture.read(0, ${index}, 0, ${length})`))
+    Uint8Array.from(run(`__forgeMseCapture.read(0, ${index}, 0, ${length})`))
   )
   assert.equal(new TextDecoder().decode(chunks[0].subarray(4, 8)), 'ftyp')
   assert.equal(new TextDecoder().decode(chunks[1].subarray(4, 8)), 'moov')
@@ -384,10 +384,10 @@ test('a native abort discards split bytes without borrowing the previous initial
     globalThis.track = source.addSourceBuffer('video/mp4'); videos.push(visible(url))
     track.appendBuffer(box('moov',[7,8,9]).slice(0,-2)); track.abort()
     track.appendBuffer(concat(box('ftyp'),box('moov',[11]),box('moof',[21]),box('mdat',[22])))
-    __inkloomMseCapture.select(url); __inkloomMseCapture.snapshot()
+    __forgeMseCapture.select(url); __forgeMseCapture.snapshot()
   `)
-  assert.equal(run('__inkloomMseCapture.read(0, 1, 8, 1)[0]'), 11)
-  assert.equal(run('__inkloomMseCapture.read(0, 3, 8, 1)[0]'), 22)
+  assert.equal(run('__forgeMseCapture.read(0, 1, 8, 1)[0]'), 11)
+  assert.equal(run('__forgeMseCapture.read(0, 3, 8, 1)[0]'), 22)
 })
 
 test('keeps media with its own movie initialization across repeated init and format changes', () => {
@@ -397,22 +397,22 @@ test('keeps media with its own movie initialization across repeated init and for
     globalThis.track = source.addSourceBuffer('video/mp4'); videos.push(visible(url))
     track.appendBuffer(concat(box('ftyp'),box('moov',[1]),box('moof',[11]),box('mdat',[12])))
     track.appendBuffer(concat(box('ftyp'),box('moov',[2]),box('moof',[21]),box('mdat',[22])))
-    track.appendBuffer(box('moov',[2])); __inkloomMseCapture.select(url)
+    track.appendBuffer(box('moov',[2])); __forgeMseCapture.select(url)
   `)
-  run('__inkloomMseCapture.snapshot()')
-  assert.equal(run('__inkloomMseCapture.read(0, 1, 8, 1)[0]'), 2)
-  assert.equal(run('__inkloomMseCapture.read(0, 3, 8, 1)[0]'), 22)
+  run('__forgeMseCapture.snapshot()')
+  assert.equal(run('__forgeMseCapture.read(0, 1, 8, 1)[0]'), 2)
+  assert.equal(run('__forgeMseCapture.read(0, 3, 8, 1)[0]'), 22)
   run("track.appendBuffer(box('moov',[3]))")
-  assert.equal(run('__inkloomMseCapture.read(0, 1, 8, 1)[0]'), 2)
-  run('__inkloomMseCapture.release()')
-  assert.throws(() => run('__inkloomMseCapture.select(url)'), /初始化/)
+  assert.equal(run('__forgeMseCapture.read(0, 1, 8, 1)[0]'), 2)
+  run('__forgeMseCapture.release()')
+  assert.throws(() => run('__forgeMseCapture.select(url)'), /初始化/)
   run(`
     track.appendBuffer(concat(box('moov',[3]),box('moof',[31]),box('mdat',[32])))
-    __inkloomMseCapture.select(url); track.appendBuffer(box('moov',[4]))
+    __forgeMseCapture.select(url); track.appendBuffer(box('moov',[4]))
   `)
-  assert.throws(() => run('__inkloomMseCapture.snapshot()'), /格式发生切换/)
-  run('__inkloomMseCapture.release()')
-  assert.throws(() => run('__inkloomMseCapture.select(url)'), /初始化/)
+  assert.throws(() => run('__forgeMseCapture.snapshot()'), /格式发生切换/)
+  run('__forgeMseCapture.release()')
+  assert.throws(() => run('__forgeMseCapture.select(url)'), /初始化/)
 })
 
 test('rejects a playback timing change while a media box is incomplete', () => {
@@ -420,14 +420,14 @@ test('rejects a playback timing change while a media box is incomplete', () => {
   run(`
     globalThis.source = new MediaSource(); globalThis.url = URL.createObjectURL(source)
     globalThis.track = source.addSourceBuffer('video/mp4'); videos.push(visible(url))
-    track.appendBuffer(concat(box('ftyp'),box('moov'))); __inkloomMseCapture.select(url)
+    track.appendBuffer(concat(box('ftyp'),box('moov'))); __forgeMseCapture.select(url)
     const fragment = concat(box('moof'), box('mdat',[21,22]))
     track.appendBuffer(fragment.slice(0,-1))
     track.timestampOffset=5
     track.appendBuffer(fragment.slice(-1))
   `)
   assert.throws(
-    () => run('__inkloomMseCapture.snapshot()'),
+    () => run('__forgeMseCapture.snapshot()'),
     /播放时间配置发生变化/
   )
 })
@@ -435,9 +435,9 @@ test('rejects a playback timing change while a media box is incomplete', () => {
 test('rejects capture beyond its byte budget without creating a retained copy', () => {
   const run = setup()
   run(
-    `globalThis.a = new MediaSource(); globalThis.url = URL.createObjectURL(a); globalThis.track = a.addSourceBuffer('video/mp4'); track.appendBuffer(concat(box('ftyp'),box('moov'))); videos.push({currentSrc:url}); __inkloomMseCapture.select(url); track.appendBuffer(new Uint8Array(64 * 1024 * 1024 + 1));`
+    `globalThis.a = new MediaSource(); globalThis.url = URL.createObjectURL(a); globalThis.track = a.addSourceBuffer('video/mp4'); track.appendBuffer(concat(box('ftyp'),box('moov'))); videos.push({currentSrc:url}); __forgeMseCapture.select(url); track.appendBuffer(new Uint8Array(64 * 1024 * 1024 + 1));`
   )
-  assert.throws(() => run('__inkloomMseCapture.snapshot()'), /内存上限/)
+  assert.throws(() => run('__forgeMseCapture.snapshot()'), /内存上限/)
 })
 
 test('permits earlier non-default settings when selection and media append use a stable configuration', () => {
@@ -448,10 +448,10 @@ test('permits earlier non-default settings when selection and media append use a
     track.timestampOffset=5; track.appendWindowStart=1; track.appendWindowEnd=30
     track.appendBuffer(concat(box('ftyp'),box('moov')))
     track.timestampOffset=0; track.appendWindowStart=0; track.appendWindowEnd=Infinity
-    videos.push({currentSrc:url}); __inkloomMseCapture.select(url)
+    videos.push({currentSrc:url}); __forgeMseCapture.select(url)
     track.appendBuffer(concat(box('moof'),box('mdat')))
   `)
-  const track = run('__inkloomMseCapture.snapshot().tracks[0]')
+  const track = run('__forgeMseCapture.snapshot().tracks[0]')
   assert.equal(track.timestampOffset, 0)
   assert.equal(track.appendWindowStart, 0)
   assert.equal(track.appendWindowEnd, null)
@@ -464,10 +464,10 @@ test('captures stable offset and append window before native append can change t
     globalThis.track = a.addSourceBuffer('video/mp4')
     track.appendBuffer(concat(box('ftyp'),box('moov')))
     track.timestampOffset=3; track.appendWindowStart=2; track.appendWindowEnd=20
-    videos.push({currentSrc:url}); __inkloomMseCapture.select(url)
+    videos.push({currentSrc:url}); __forgeMseCapture.select(url)
     track.offsetAfterAppend=4; track.appendBuffer(concat(box('moof'),box('mdat')))
   `)
-  const track = run('__inkloomMseCapture.snapshot().tracks[0]')
+  const track = run('__forgeMseCapture.snapshot().tracks[0]')
   assert.equal(track.timestampOffset, 3)
   assert.equal(track.appendWindowStart, 2)
   assert.equal(track.appendWindowEnd, 20)
@@ -478,7 +478,7 @@ test('rejects sequence mode and mid-capture timing changes', () => {
   before(
     `globalThis.a = new MediaSource(); globalThis.url = URL.createObjectURL(a); globalThis.track = a.addSourceBuffer('video/mp4'); track.appendBuffer(concat(box('ftyp'),box('moov'))); videos.push({currentSrc:url}); track.mode='sequence'`
   )
-  assert.throws(() => before('__inkloomMseCapture.select(url)'), /播放时间配置/)
+  assert.throws(() => before('__forgeMseCapture.select(url)'), /播放时间配置/)
   for (const change of [
     'track.timestampOffset=5',
     'track.mode="sequence"',
@@ -487,10 +487,10 @@ test('rejects sequence mode and mid-capture timing changes', () => {
   ]) {
     const run = setup()
     run(
-      `globalThis.a = new MediaSource(); globalThis.url = URL.createObjectURL(a); globalThis.track = a.addSourceBuffer('video/mp4'); track.appendBuffer(concat(box('ftyp'),box('moov'))); videos.push({currentSrc:url}); __inkloomMseCapture.select(url); track.appendBuffer(concat(box('moof'),box('mdat'))); ${change}; track.appendBuffer(concat(box('moof'),box('mdat')))`
+      `globalThis.a = new MediaSource(); globalThis.url = URL.createObjectURL(a); globalThis.track = a.addSourceBuffer('video/mp4'); track.appendBuffer(concat(box('ftyp'),box('moov'))); videos.push({currentSrc:url}); __forgeMseCapture.select(url); track.appendBuffer(concat(box('moof'),box('mdat'))); ${change}; track.appendBuffer(concat(box('moof'),box('mdat')))`
     )
     assert.throws(
-      () => run('__inkloomMseCapture.snapshot()'),
+      () => run('__forgeMseCapture.snapshot()'),
       /播放时间配置发生变化/
     )
   }
@@ -501,11 +501,11 @@ test('accepts a preselection changeType only after new initialization, and rejec
   run(
     `globalThis.a = new MediaSource(); globalThis.url = URL.createObjectURL(a); globalThis.track = a.addSourceBuffer('video/webm'); track.changeType('video/mp4'); videos.push({currentSrc:url})`
   )
-  assert.throws(() => run('__inkloomMseCapture.select(url)'), /初始化/)
+  assert.throws(() => run('__forgeMseCapture.select(url)'), /初始化/)
   run(
-    `track.appendBuffer(concat(box('ftyp'),box('moov'))); __inkloomMseCapture.select(url); track.changeType('video/mp4')`
+    `track.appendBuffer(concat(box('ftyp'),box('moov'))); __forgeMseCapture.select(url); track.changeType('video/mp4')`
   )
-  assert.throws(() => run('__inkloomMseCapture.snapshot()'), /格式发生切换/)
+  assert.throws(() => run('__forgeMseCapture.snapshot()'), /格式发生切换/)
 })
 
 test('discards initialization from before a preselection changeType', () => {
@@ -513,11 +513,11 @@ test('discards initialization from before a preselection changeType', () => {
   run(
     `globalThis.a = new MediaSource(); globalThis.url = URL.createObjectURL(a); globalThis.track = a.addSourceBuffer('video/mp4'); track.appendBuffer(concat(box('ftyp'),box('moov'))); track.changeType('video/mp4'); videos.push({currentSrc:url})`
   )
-  assert.throws(() => run('__inkloomMseCapture.select(url)'), /初始化/)
+  assert.throws(() => run('__forgeMseCapture.select(url)'), /初始化/)
   run(
-    `track.appendBuffer(concat(box('ftyp'),box('moov'))); __inkloomMseCapture.select(url); track.appendBuffer(concat(box('moof'),box('mdat')))`
+    `track.appendBuffer(concat(box('ftyp'),box('moov'))); __forgeMseCapture.select(url); track.appendBuffer(concat(box('moof'),box('mdat')))`
   )
-  assert.equal(run('__inkloomMseCapture.snapshot().tracks.length'), 1)
+  assert.equal(run('__forgeMseCapture.snapshot().tracks.length'), 1)
 })
 
 test('installs only on a timely prepared reload and always consumes the marker', () => {
@@ -528,28 +528,28 @@ test('installs only on a timely prepared reload and always consumes the marker',
     { marker: false },
   ]) {
     const run = setup(options)
-    assert.equal(run('typeof __inkloomMseCapture'), 'undefined')
+    assert.equal(run('typeof __forgeMseCapture'), 'undefined')
     assert.equal(run('sessionStorage.value'), null)
   }
   const run = setup()
-  assert.equal(run('typeof __inkloomMseCapture'), 'object')
+  assert.equal(run('typeof __forgeMseCapture'), 'object')
   assert.equal(run('sessionStorage.value'), null)
 })
 
 test('automatic capture starts on navigation without a reload marker and releases reusable state', () => {
   const run = setup({ nav: 'navigate', marker: false, automatic: true })
-  assert.equal(run('typeof __inkloomMseCapture'), 'object')
-  assert.equal(run('typeof __inkloomMseAutoStart'), 'undefined')
+  assert.equal(run('typeof __forgeMseCapture'), 'object')
+  assert.equal(run('typeof __forgeMseAutoStart'), 'undefined')
   run(`
     globalThis.a = new MediaSource(); globalThis.url = URL.createObjectURL(a)
     globalThis.track = a.addSourceBuffer('video/mp4'); videos.push(visible(url))
     track.appendBuffer(concat(box('ftyp'),box('moov'),box('moof',[1]),box('mdat',[2])))
-    __inkloomMseCapture.select(url); __inkloomMseCapture.snapshot()
-    __inkloomMseCapture.release()
+    __forgeMseCapture.select(url); __forgeMseCapture.snapshot()
+    __forgeMseCapture.release()
     track.appendBuffer(concat(box('moof',[3]),box('mdat',[4])))
-    __inkloomMseCapture.select(url); __inkloomMseCapture.snapshot()
+    __forgeMseCapture.select(url); __forgeMseCapture.snapshot()
   `)
-  assert.equal(run('__inkloomMseCapture.read(0, 3, 0, 9).at(-1)'), 4)
+  assert.equal(run('__forgeMseCapture.read(0, 3, 0, 9).at(-1)'), 4)
 })
 
 test('automatic capture retains a sole source appended before its video is attached', () => {
@@ -558,9 +558,9 @@ test('automatic capture retains a sole source appended before its video is attac
     globalThis.a = new MediaSource(); globalThis.url = URL.createObjectURL(a)
     globalThis.track = a.addSourceBuffer('video/mp4')
     track.appendBuffer(concat(box('ftyp'),box('moov'),box('moof',[1]),box('mdat',[2])))
-    videos.push(visible(url)); __inkloomMseCapture.select(url); __inkloomMseCapture.snapshot()
+    videos.push(visible(url)); __forgeMseCapture.select(url); __forgeMseCapture.snapshot()
   `)
-  assert.equal(run('__inkloomMseCapture.read(0, 3, 0, 9).at(-1)'), 2)
+  assert.equal(run('__forgeMseCapture.read(0, 3, 0, 9).at(-1)'), 2)
 })
 
 test('automatic pre-attachment bytes are never used for a different source', () => {
@@ -572,9 +572,9 @@ test('automatic pre-attachment bytes are never used for a different source', () 
     globalThis.b = new MediaSource(); globalThis.burl = URL.createObjectURL(b)
     globalThis.bt = b.addSourceBuffer('video/mp4')
     bt.appendBuffer(concat(box('ftyp'),box('moov'),box('moof',[3]),box('mdat',[4])))
-    videos.push(visible(burl)); __inkloomMseCapture.select(burl)
+    videos.push(visible(burl)); __forgeMseCapture.select(burl)
   `)
-  assert.throws(() => run('__inkloomMseCapture.snapshot()'), /尚未获取/)
+  assert.throws(() => run('__forgeMseCapture.snapshot()'), /尚未获取/)
 })
 
 test('automatic capture keeps other players initialization for later selection', () => {
@@ -585,14 +585,14 @@ test('automatic capture keeps other players initialization for later selection',
     globalThis.at = a.addSourceBuffer('video/mp4'); globalThis.bt = b.addSourceBuffer('video/mp4')
     at.appendBuffer(concat(box('ftyp'),box('moov')))
     bt.appendBuffer(concat(box('ftyp'),box('moov')))
-    videos.push(visible(aurl)); __inkloomMseCapture.select(aurl)
+    videos.push(visible(aurl)); __forgeMseCapture.select(aurl)
     at.appendBuffer(concat(box('moof'),box('mdat')))
-    __inkloomMseCapture.snapshot(); __inkloomMseCapture.release()
-    videos[0] = visible(burl); __inkloomMseCapture.select(burl)
+    __forgeMseCapture.snapshot(); __forgeMseCapture.release()
+    videos[0] = visible(burl); __forgeMseCapture.select(burl)
     bt.appendBuffer(concat(box('moof',[8]),box('mdat',[9])))
-    __inkloomMseCapture.snapshot()
+    __forgeMseCapture.snapshot()
   `)
-  assert.equal(run('__inkloomMseCapture.read(0, 3, 0, 9).at(-1)'), 9)
+  assert.equal(run('__forgeMseCapture.read(0, 3, 0, 9).at(-1)'), 9)
 })
 
 test('capture exceptions never prevent the original appendBuffer call', () => {
@@ -614,7 +614,7 @@ test('rejects unsupported audio buffers instead of silently dropping audio', () 
     `globalThis.a = new MediaSource(); globalThis.url = URL.createObjectURL(a); globalThis.track = a.addSourceBuffer('video/mp4'); track.appendBuffer(concat(box('ftyp'),box('moov'))); a.addSourceBuffer('audio/webm'); videos.push({currentSrc:url})`
   )
   assert.throws(
-    () => run('__inkloomMseCapture.select(url)'),
+    () => run('__forgeMseCapture.select(url)'),
     /暂不支持的媒体格式/
   )
 })
@@ -624,32 +624,32 @@ test('reports more source buffers than the remuxer supports before capture', () 
   run(
     `globalThis.a = new MediaSource(); globalThis.url = URL.createObjectURL(a); a.addSourceBuffer('video/mp4'); a.addSourceBuffer('audio/mp4'); a.addSourceBuffer('audio/mp4'); videos.push({currentSrc:url})`
   )
-  assert.throws(() => run('__inkloomMseCapture.select(url)'), /轨道数量过多/)
+  assert.throws(() => run('__forgeMseCapture.select(url)'), /轨道数量过多/)
 })
 
 test('rejects time-setting changes after selection without freezing, and stops late wrappers', () => {
   const run = setup()
   run(
-    `globalThis.a = new MediaSource(); globalThis.url = URL.createObjectURL(a); globalThis.track = a.addSourceBuffer('video/mp4'); track.appendBuffer(concat(box('ftyp'),box('moov'))); videos.push({currentSrc:url}); __inkloomMseCapture.select(url); track.appendBuffer(concat(box('moof'),box('mdat'))); track.timestampOffset=1; track.appendBuffer(box('mdat'))`
+    `globalThis.a = new MediaSource(); globalThis.url = URL.createObjectURL(a); globalThis.track = a.addSourceBuffer('video/mp4'); track.appendBuffer(concat(box('ftyp'),box('moov'))); videos.push({currentSrc:url}); __forgeMseCapture.select(url); track.appendBuffer(concat(box('moof'),box('mdat'))); track.timestampOffset=1; track.appendBuffer(box('mdat'))`
   )
   assert.throws(
-    () => run('__inkloomMseCapture.snapshot()'),
+    () => run('__forgeMseCapture.snapshot()'),
     /播放时间配置发生变化/
   )
   run(
-    `globalThis.inner = SourceBuffer.prototype.appendBuffer; SourceBuffer.prototype.appendBuffer = function(data) { return inner.call(this, data) }; __inkloomMseCapture.stop(); track.appendBuffer(box('mdat'))`
+    `globalThis.inner = SourceBuffer.prototype.appendBuffer; SourceBuffer.prototype.appendBuffer = function(data) { return inner.call(this, data) }; __forgeMseCapture.stop(); track.appendBuffer(box('mdat'))`
   )
-  assert.equal(run('typeof __inkloomMseCapture'), 'undefined')
+  assert.equal(run('typeof __forgeMseCapture'), 'undefined')
 })
 
 test('does not freeze until a full moof/mdat pair is available', () => {
   const run = setup()
   run(
-    `globalThis.a = new MediaSource(); globalThis.url = URL.createObjectURL(a); globalThis.track = a.addSourceBuffer('video/mp4'); track.appendBuffer(concat(box('ftyp'),box('moov'))); videos.push({currentSrc:url}); __inkloomMseCapture.select(url); track.appendBuffer(box('moof'))`
+    `globalThis.a = new MediaSource(); globalThis.url = URL.createObjectURL(a); globalThis.track = a.addSourceBuffer('video/mp4'); track.appendBuffer(concat(box('ftyp'),box('moov'))); videos.push({currentSrc:url}); __forgeMseCapture.select(url); track.appendBuffer(box('moof'))`
   )
-  assert.throws(() => run('__inkloomMseCapture.snapshot()'), /尚未获取/)
+  assert.throws(() => run('__forgeMseCapture.snapshot()'), /尚未获取/)
   run("track.appendBuffer(box('mdat'))")
-  assert.equal(run('__inkloomMseCapture.snapshot().tracks.length'), 1)
+  assert.equal(run('__forgeMseCapture.snapshot().tracks.length'), 1)
 })
 
 test('freezes only complete fragment pairs when capture starts or ends between boxes', () => {
@@ -658,17 +658,17 @@ test('freezes only complete fragment pairs when capture starts or ends between b
     globalThis.a = new MediaSource(); globalThis.url = URL.createObjectURL(a);
     globalThis.track = a.addSourceBuffer('video/mp4');
     track.appendBuffer(concat(box('ftyp'), box('moov')));
-    videos.push({currentSrc:url}); __inkloomMseCapture.select(url);
+    videos.push({currentSrc:url}); __forgeMseCapture.select(url);
     globalThis.remainder = box('mdat',[26,27]);
     track.appendBuffer(concat(box('mdat',[20]), box('moof',[21]), box('mdat',[22]), box('moof',[23]), box('mdat',[24]), box('moof',[25]), remainder.slice(0,-1)));
   `)
-  const snapshot = run('__inkloomMseCapture.snapshot()')
+  const snapshot = run('__forgeMseCapture.snapshot()')
   assert.deepEqual(Array.from(snapshot.tracks[0].parts), Array(6).fill(9))
   assert.equal(snapshot.size, 54)
-  assert.equal(run('__inkloomMseCapture.read(0, 2, 0, 9).at(-1)'), 21)
-  assert.equal(run('__inkloomMseCapture.read(0, 5, 0, 9).at(-1)'), 24)
+  assert.equal(run('__forgeMseCapture.read(0, 2, 0, 9).at(-1)'), 21)
+  assert.equal(run('__forgeMseCapture.read(0, 5, 0, 9).at(-1)'), 24)
   run('track.appendBuffer(remainder.slice(-1))')
-  assert.throws(() => run('__inkloomMseCapture.read(0, 6, 0, 9)'), /位置无效/)
+  assert.throws(() => run('__forgeMseCapture.read(0, 6, 0, 9)'), /位置无效/)
 })
 
 test('does not join captured media across an unpaired internal fragment header', () => {
@@ -677,8 +677,8 @@ test('does not join captured media across an unpaired internal fragment header',
     globalThis.a = new MediaSource(); globalThis.url = URL.createObjectURL(a);
     globalThis.track = a.addSourceBuffer('video/mp4');
     track.appendBuffer(concat(box('ftyp'), box('moov')));
-    videos.push({currentSrc:url}); __inkloomMseCapture.select(url);
+    videos.push({currentSrc:url}); __forgeMseCapture.select(url);
     track.appendBuffer(concat(box('moof'), box('mdat'), box('moof'), box('moof'), box('mdat')));
   `)
-  assert.throws(() => run('__inkloomMseCapture.snapshot()'), /尚未获取/)
+  assert.throws(() => run('__forgeMseCapture.snapshot()'), /尚未获取/)
 })

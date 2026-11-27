@@ -592,7 +592,7 @@
       : { element: null, ambiguous: true }
   }
 
-  globalThis.__inkloomMediaFallback = {
+  globalThis.__forgeMediaFallback = {
     imageUrl,
     audioPlayer,
     coveredImage,

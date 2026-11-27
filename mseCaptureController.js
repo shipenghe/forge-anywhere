@@ -1,10 +1,10 @@
 // Owns the short-lived registration and the single tab allowed to export MSE data.
 // The page-visible nonce is a correlation value, never an authorization secret.
 ;(() => {
-  const KEY = '__inkloom_mse_prepare_v1'
+  const KEY = '__forge_mse_prepare_v2'
   const STATE_KEY = 'mseCapture'
-  const SCRIPT_IDS = ['inkloom-mse-main', 'inkloom-mse-bridge']
-  const AUTO_SCRIPT_IDS = ['inkloom-mse-auto-main', 'inkloom-mse-auto-bridge']
+  const SCRIPT_IDS = ['forge-mse-main', 'forge-mse-bridge']
+  const AUTO_SCRIPT_IDS = ['forge-mse-auto-main', 'forge-mse-auto-bridge']
   const AUTO_FLAG = 'autoCaptureEnabled'
   const AUTO_SESSIONS = 'mseAutoSessions'
   const AUTO_DENIALS = 'mseAutoDenials'
@@ -13,6 +13,23 @@
   const PREPARE_MS = 15_000
   let queue = Promise.resolve()
   let expiryTimer
+
+  async function retireOldRegistrations() {
+    const known = new Set([...SCRIPT_IDS, ...AUTO_SCRIPT_IDS])
+    const scripts = await chrome.scripting.getRegisteredContentScripts()
+    const ids = scripts
+      .filter(
+        (script) =>
+          !known.has(script.id) &&
+          Array.isArray(script.js) &&
+          script.js.some(
+            (file) =>
+              file === 'mseCaptureMain.js' || file === 'mseCaptureBridge.js'
+          )
+      )
+      .map((script) => script.id)
+    if (ids.length) await chrome.scripting.unregisterContentScripts({ ids })
+  }
 
   function serial(task) {
     const pending = queue.then(task, task)
@@ -48,6 +65,7 @@
     await chrome.storage.session.set({ [AUTO_DENIALS]: entries })
   }
   async function unregisterAuto() {
+    await retireOldRegistrations()
     const scripts = await chrome.scripting.getRegisteredContentScripts({
       ids: AUTO_SCRIPT_IDS,
     })
@@ -57,6 +75,7 @@
     if (ids.length) await chrome.scripting.unregisterContentScripts({ ids })
   }
   async function registerAuto() {
+    await retireOldRegistrations()
     const existing = await chrome.scripting.getRegisteredContentScripts({
       ids: AUTO_SCRIPT_IDS,
     })
@@ -271,6 +290,7 @@
     await chrome.storage.session.set({ [AUTO_SESSIONS]: sessions })
   }
   async function unregister() {
+    await retireOldRegistrations()
     const scripts = await chrome.scripting.getRegisteredContentScripts({
       ids: SCRIPT_IDS,
     })
@@ -525,7 +545,7 @@
       }
     })
   }
-  globalThis.inkloomMseController = {
+  globalThis.forgeMseController = {
     prepare,
     authorize,
     isAuthorized,

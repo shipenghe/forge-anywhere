@@ -172,9 +172,9 @@ function fixture(preview = 'unavailable', { legacy = false, inspect } = {}) {
     clearTimeout,
   })
   if (legacy) {
-    context.__inkloomDropBridge = true
+    context.__forgeDropBridge = true
     listeners.push((request, sender, respond) => {
-      if (request.kind !== 'INKLOOM_DROP_REQUEST') return
+      if (request.kind !== 'FORGE_DROP_REQUEST') return
       legacyCalls++
       respond({ ok: true, canvasId: 'canvas-1' })
     })
@@ -192,7 +192,7 @@ function fixture(preview = 'unavailable', { legacy = false, inspect } = {}) {
         {
           kind: 'FORGE_DROP_REQUEST_V2',
           payload: {
-            channel: 'inkloom-media-import-v1',
+            channel: 'forge-media-import-v2',
             from: 'extension',
             type,
             requestId: 'transfer-1',

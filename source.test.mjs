@@ -185,7 +185,7 @@ test('image preview uses the selected displayed element even when its transfer U
   const f = previewFixture({
     media: [image, image],
     canvas,
-    globals: { __inkloomSelectedImage: image },
+    globals: { __forgeSelectedImage: image },
   })
   const result = await f.readPreview({
     url: 'blob:https://example.com/picker-transfer',
@@ -232,7 +232,7 @@ test('video preview and duration use the selected element even outside the docum
     getContext: () => ({ drawImage: (value) => assert.equal(value, video) }),
     toDataURL: () => 'data:image/webp;base64,YQ==',
   }
-  const f = previewFixture({ canvas, globals: { __inkloomSelectedVideo: video } })
+  const f = previewFixture({ canvas, globals: { __forgeSelectedVideo: video } })
   const result = await f.readPreview({ url, mediaKind: 'video' })
   assert.equal(result.previewDataUrl, 'data:image/webp;base64,YQ==')
   assert.equal(result.duration, 15)

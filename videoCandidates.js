@@ -35,5 +35,5 @@
     }
     return result
   }
-  globalThis.__inkloomVideoCandidates = { videoCandidates }
+  globalThis.__forgeVideoCandidates = { videoCandidates }
 })()

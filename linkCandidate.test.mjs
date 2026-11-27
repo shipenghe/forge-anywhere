@@ -61,7 +61,7 @@ function fixture({
           },
   })
   vm.runInContext(source, context)
-  return () => context.__inkloomLinkedMedia.linkedMedia(linkUrl)
+  return () => context.__forgeLinkedMedia.linkedMedia(linkUrl)
 }
 function image(box = rect(10, 20, 200, 150)) {
   return {
@@ -108,11 +108,11 @@ test('finds the sole image cover when the same post also has a separate text lin
   })
   vm.runInContext(source, context)
   assert.equal(
-    context.__inkloomLinkedMedia.linkedMedia(href).url,
+    context.__forgeLinkedMedia.linkedMedia(href).url,
     src.currentSrc
   )
   links = [cover, title, { ...cover }]
-  assert.equal(context.__inkloomLinkedMedia.linkedMedia(href), null)
+  assert.equal(context.__forgeLinkedMedia.linkedMedia(href), null)
 })
 test('rejects an unrelated nearby image or tiny icon', () => {
   assert.equal(fixture({ media: [image(rect(210, 20, 200, 150))] })(), null)

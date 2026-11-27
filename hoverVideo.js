@@ -2,7 +2,7 @@
 // Registered only on webpages the user has already authorized.
 ;(async () => {
   if (globalThis.ForgeI18n) await globalThis.ForgeI18n.ready
-  const fallback = globalThis.__inkloomMediaFallback
+  const fallback = globalThis.__forgeMediaFallback
   const t = (value) => globalThis.ForgeI18n?.text(value) ?? value
   globalThis.__forgeHoverVideoCleanup?.()
   let media = null
@@ -158,9 +158,9 @@
     if (!origin) return null
     const video = fallback?.coveredVideo?.(path, x, y, visibleAt)
     if (video) return video
-    const player = globalThis.__inkloomMediaFallback?.audioPlayer?.(origin)
+    const player = globalThis.__forgeMediaFallback?.audioPlayer?.(origin)
     if (player && visibleAt(player.anchor, x, y, true)) return player
-    const covered = globalThis.__inkloomMediaFallback?.coveredImage?.(
+    const covered = globalThis.__forgeMediaFallback?.coveredImage?.(
       origin,
       x,
       y,
@@ -329,7 +329,7 @@
       return painted?.anchor === paintedImageAnchor ? paintedImageAnchor : null
     }
     if (!mediaControl) return media
-    const player = globalThis.__inkloomMediaFallback.audioPlayer(mediaControl)
+    const player = globalThis.__forgeMediaFallback.audioPlayer(mediaControl)
     return player?.element === media ? player.anchor : null
   }
   function updatePosition() {
@@ -456,15 +456,15 @@
       }
       if (!selectionAnchor() || media !== selected || selectedUrl !== url)
         return changedSelection()
-      if (mediaKind === 'image') globalThis.__inkloomSelectedImage = selected
-      if (mediaKind === 'video') globalThis.__inkloomSelectedVideo = selected
+      if (mediaKind === 'image') globalThis.__forgeSelectedImage = selected
+      if (mediaKind === 'video') globalThis.__forgeSelectedVideo = selected
       const source =
         mediaKind === 'image'
           ? { displayUrl: transferUrl }
           : mediaKind === 'video'
           ? {
               videoCandidates:
-                globalThis.__inkloomVideoCandidates?.videoCandidates(
+                globalThis.__forgeVideoCandidates?.videoCandidates(
                   selected
                 ) || [],
             }

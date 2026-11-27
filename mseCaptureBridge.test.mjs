@@ -32,7 +32,7 @@ function setup({
     globalThis.requestKinds = []
     globalThis.lastAuthorization = null
     globalThis.chrome = {runtime:{id:'ext',onMessage:{addListener(fn){globalThis.receive=fn}},sendMessage: async (message) => { lastAuthorization = message; runtimeCalls++; return {ok:${allow}} }}}
-    globalThis.announce = () => { hasMedia = true; for (const cb of callbacks) cb({source:window,data:{__inkloomMse:'available'}}) }
+    globalThis.announce = () => { hasMedia = true; for (const cb of callbacks) cb({source:window,data:{__forgeMse:'available'}}) }
     window.postMessage = (data) => queueMicrotask(() => {
       requestKinds.push(data.kind)
       let value
@@ -49,7 +49,7 @@ function setup({
       const error = data.kind === 'SELECT' ? ${JSON.stringify(
         selectError
       )} : null
-      for (const cb of callbacks) cb({source:window,data:{__inkloomMse:'response',id:data.id,ok:!error,value,error}})
+      for (const cb of callbacks) cb({source:window,data:{__forgeMse:'response',id:data.id,ok:!error,value,error}})
     })
   `,
     Object.assign(context, { queueMicrotask })

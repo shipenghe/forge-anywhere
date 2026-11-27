@@ -1,7 +1,7 @@
 // Isolated-world bridge. All values received from MAIN world are untrusted.
 ;(() => {
-  if (globalThis.__inkloomMseBridge) return
-  globalThis.__inkloomMseBridge = true
+  if (globalThis.__forgeMseBridge) return
+  globalThis.__forgeMseBridge = true
   const MAX_READ = 192 * 1024
   const MAX_TOTAL = 72 * 1024 * 1024
   const MAX_PARTS = 4104
@@ -43,7 +43,7 @@
       function onMessage(event) {
         if (
           event.source !== window ||
-          event.data?.__inkloomMse !== 'response' ||
+          event.data?.__forgeMse !== 'response' ||
           event.data.id !== id
         )
           return
@@ -62,7 +62,7 @@
         resolve(event.data.value)
       }
       window.addEventListener('message', onMessage)
-      window.postMessage({ __inkloomMse: 'request', id, kind, ...fields }, '*')
+      window.postMessage({ __forgeMse: 'request', id, kind, ...fields }, '*')
     })
   }
   function checkedMetadata(value) {
@@ -273,7 +273,7 @@
   window.addEventListener('message', (event) => {
     if (
       event.source === window &&
-      event.data?.__inkloomMse === 'available' &&
+      event.data?.__forgeMse === 'available' &&
       !authorized &&
       !stopped
     )

@@ -128,6 +128,10 @@ test('language does not modify source messages and preserves clip coordinates', 
     i18n.text('无法获取媒体（HTTP 403）'),
     'Couldn’t fetch media (HTTP 403)'
   )
+  assert.equal(
+    i18n.text('请先打开 Forge 或 Tusi 画布，再设置接收目标'),
+    'Open a Forge or Tusi canvas before setting the destination'
+  )
 })
 test('invalid saved settings follow browser; a failed save leaves the active preference unchanged', async () => {
   const saved = storage({ languagePreference: 'invalid' }),
@@ -209,9 +213,9 @@ test('options open the release page from the ZIP link and show Latest for the cu
   assert.equal(current.nodes['latest-badge'].hidden, false)
 
   const downloadUrl =
-    'https://github.com/shipenghe/inkloom-forge-anywhere/releases/download/v1.0.15/Forge-Anywhere-v1.0.15.zip'
+    'https://github.com/shipenghe/forge-anywhere/releases/download/v1.0.15/Forge-Anywhere-v1.0.15.zip'
   const releaseUrl =
-    'https://github.com/shipenghe/inkloom-forge-anywhere/releases/tag/v1.0.15'
+    'https://github.com/shipenghe/forge-anywhere/releases/tag/v1.0.15'
   const { nodes, saved, openedUrls } = await openOptions({
     version: '1.0.15',
     available: true,

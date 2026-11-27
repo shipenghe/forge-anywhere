@@ -4,7 +4,7 @@ import {
 } from './mseRemux.mjs'
 import { inspectVideoFile } from './videoPreview.mjs'
 import { inspectAudioFile } from './audioFile.mjs'
-globalThis.__inkloomMseRemux = {
+globalThis.__forgeMseRemux = {
   matchesFragmentedVideoDuration,
   remuxCapturedVideo,
 }

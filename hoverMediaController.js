@@ -1,7 +1,7 @@
 // The media entry is independent of automatic video capture. It only installs
 // on already granted websites, or in a tab explicitly opened from the popup.
 ;(() => {
-  const ID = 'inkloom-hover-video'
+  const ID = 'forge-hover-video'
   const FILES = [
     'i18n-data.js',
     'i18n.js',
@@ -79,9 +79,14 @@
     return pending
   }
   async function reconcileRegistration(matches) {
-    const existing = await chrome.scripting.getRegisteredContentScripts({
-      ids: [ID],
-    })
+    const existing = await chrome.scripting.getRegisteredContentScripts()
+    const retired = existing
+      .filter(
+        (script) => script.id !== ID && script.js?.includes('hoverVideo.js')
+      )
+      .map((script) => script.id)
+    if (retired.length)
+      await chrome.scripting.unregisterContentScripts({ ids: retired })
     const current = existing.find((script) => script.id === ID)
     if (
       current &&

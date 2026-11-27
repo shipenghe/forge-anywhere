@@ -7,8 +7,7 @@ const source = await readFile(
   new URL('./releaseUpdates.js', import.meta.url),
   'utf8'
 )
-const repository = 'shipenghe/inkloom-forge-anywhere'
-const renamedRepository = 'shipenghe/forge-anywhere'
+const repository = 'shipenghe/forge-anywhere'
 const minute = 60 * 1000
 
 function release(version, nameOfRepository = repository) {
@@ -125,30 +124,21 @@ test('opening settings rechecks a cached Latest result and refreshes the popup c
   assert.equal(f.requests.length, 2)
 })
 
-test('renamed release assets are accepted through the old API redirect', async () => {
-  const remote = release('1.0.41', renamedRepository)
-  const f = fixture('1.0.40', remote)
-  const result = await f.check()
-  assert.equal(result.available, true)
-  assert.equal(result.downloadUrl, remote.assets[0].browser_download_url)
-  assert.equal(
-    result.releaseUrl,
-    `https://github.com/${renamedRepository}/releases/tag/v1.0.41`
-  )
+test('cache from another repository is refreshed after upgrading', async () => {
+  const storage = {
+    forgeReleaseCheck: {
+      release: {
+        version: '1.0.40',
+        downloadUrl:
+          'https://github.com/shipenghe/legacy/releases/download/v1.0.40/Forge-Anywhere-v1.0.40.zip',
+        releaseUrl: 'https://github.com/shipenghe/legacy/releases/tag/v1.0.40',
+      },
+      checkedAt: 0,
+    },
+  }
+  const f = fixture('1.0.40', release('1.0.41'), storage)
+  assert.equal((await f.check()).version, '1.0.41')
   assert.equal(f.requests.length, 1)
-})
-
-test('new API is used when the old repository endpoint stops responding', async () => {
-  const remote = release('1.0.41', renamedRepository)
-  const f = fixture('1.0.40', (url) =>
-    url.includes(`/${repository}/`) ? { ok: false } : remote
-  )
-  assert.equal((await f.check()).downloadUrl, remote.assets[0].browser_download_url)
-  assert.equal(f.requests.length, 2)
-  assert.equal(
-    f.requests[1].url,
-    `https://api.github.com/repos/${renamedRepository}/releases/latest`
-  )
 })
 
 test('drafts, prereleases, and untrusted or missing ZIPs do not trigger updates', async () => {
@@ -168,6 +158,7 @@ test('drafts, prereleases, and untrusted or missing ZIPs do not trigger updates'
         },
       ],
     },
+    release('1.0.15', 'shipenghe/legacy'),
   ]) {
     const f = fixture('1.0.14', remote)
     assert.equal(await f.check(), null)
@@ -183,8 +174,8 @@ test('older cache entries do not block a fresh check after upgrading', async () 
   }
   const f = fixture('1.0.14', new Error('offline'), oldCache)
   assert.equal(await f.check(), null)
-  assert.equal(f.requests.length, 2)
+  assert.equal(f.requests.length, 1)
   f.publish(release('1.0.15'))
   assert.equal((await f.check()).available, true)
-  assert.equal(f.requests.length, 3)
+  assert.equal(f.requests.length, 2)
 })

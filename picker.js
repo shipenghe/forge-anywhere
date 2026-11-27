@@ -2,7 +2,7 @@
 ;(async () => {
   if (globalThis.ForgeI18n) await globalThis.ForgeI18n.ready
   const t = (value) => globalThis.ForgeI18n?.text(value) ?? value
-  globalThis.__inkloomPickerCleanup?.()
+  globalThis.__forgePickerCleanup?.()
   const outline = document.createElement('div')
   outline.style.cssText =
     'position:fixed;z-index:2147483647;pointer-events:none;display:none;border:3px solid #1a73e8;background:#1a73e822;box-sizing:border-box'
@@ -72,23 +72,23 @@
       const direct = node.closest('img, video, audio')
       if (direct && visibleAt(direct, x, y)) return { element: direct }
     }
-    const video = globalThis.__inkloomMediaFallback?.coveredVideo?.(
+    const video = globalThis.__forgeMediaFallback?.coveredVideo?.(
       path,
       x,
       y,
       visibleAt
     )
     if (video) return video
-    const player = globalThis.__inkloomMediaFallback?.audioPlayer?.(origin)
+    const player = globalThis.__forgeMediaFallback?.audioPlayer?.(origin)
     if (player && visibleAt(player.anchor, x, y)) return player
-    const covered = globalThis.__inkloomMediaFallback?.coveredImage?.(
+    const covered = globalThis.__forgeMediaFallback?.coveredImage?.(
       origin,
       x,
       y,
       visibleAt
     )
     if (covered) return covered
-    const painted = globalThis.__inkloomMediaFallback?.paintedImage?.(
+    const painted = globalThis.__forgeMediaFallback?.paintedImage?.(
       origin,
       x,
       y,
@@ -197,7 +197,7 @@
       document.adoptedStyleSheets = document.adoptedStyleSheets.filter(
         (style) => style !== audioControlsStyle
       )
-    delete globalThis.__inkloomPickerCleanup
+    delete globalThis.__forgePickerCleanup
   }
   function cancel() {
     cleanup()
@@ -232,7 +232,7 @@
       kind === 'image' ? element.currentSrc || element.src : null
     let url =
       kind === 'image'
-        ? globalThis.__inkloomMediaFallback.imageUrl(element)
+        ? globalThis.__forgeMediaFallback.imageUrl(element)
         : element.currentSrc || element.src
     if (!url) {
       hint.textContent = setHint('未找到媒体文件，请选择其他素材')
@@ -243,18 +243,18 @@
         hint.textContent = setHint('正在准备素材…')
         const blob = await (await fetch(url)).blob()
         if (blob.size > 200 * 1024 * 1024) throw new Error('媒体文件过大')
-        if (globalThis.__inkloomPickerBlobUrl)
-          URL.revokeObjectURL(globalThis.__inkloomPickerBlobUrl)
+        if (globalThis.__forgePickerBlobUrl)
+          URL.revokeObjectURL(globalThis.__forgePickerBlobUrl)
         url = URL.createObjectURL(blob)
-        globalThis.__inkloomPickerBlobUrl = url
+        globalThis.__forgePickerBlobUrl = url
       } catch {
         hint.textContent = setHint('无法读取此媒体，请选择其他素材')
         return
       }
     }
     try {
-      if (kind === 'image') globalThis.__inkloomSelectedImage = element
-      if (kind === 'video') globalThis.__inkloomSelectedVideo = element
+      if (kind === 'image') globalThis.__forgeSelectedImage = element
+      if (kind === 'video') globalThis.__forgeSelectedVideo = element
       const result = await chrome.runtime.sendMessage({
         kind: 'MEDIA_SELECTED',
         url,
@@ -262,7 +262,7 @@
         ...(displayUrl && { displayUrl }),
         videoCandidates:
           kind === 'video'
-            ? globalThis.__inkloomVideoCandidates.videoCandidates(element)
+            ? globalThis.__forgeVideoCandidates.videoCandidates(element)
             : [],
       })
       if (!result?.ok) throw new Error(result?.error || '无法选中素材')
@@ -282,5 +282,5 @@
   document.addEventListener('click', click, true)
   document.addEventListener('keydown', keydown, true)
   window.addEventListener('contextmenu', contextmenu, true)
-  globalThis.__inkloomPickerCleanup = cleanup
+  globalThis.__forgePickerCleanup = cleanup
 })()

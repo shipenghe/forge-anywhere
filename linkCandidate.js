@@ -119,7 +119,7 @@
     const mediaKind = tag === 'img' ? 'image' : tag
     const url =
       mediaKind === 'image'
-        ? globalThis.__inkloomMediaFallback?.imageUrl(media) ||
+        ? globalThis.__forgeMediaFallback?.imageUrl(media) ||
           media.currentSrc ||
           media.src
         : media.currentSrc || media.src
@@ -133,9 +133,9 @@
         : {}),
       videoCandidates:
         mediaKind === 'video'
-          ? globalThis.__inkloomVideoCandidates?.videoCandidates(media) || []
+          ? globalThis.__forgeVideoCandidates?.videoCandidates(media) || []
           : [],
     }
   }
-  globalThis.__inkloomLinkedMedia = { linkedMedia }
+  globalThis.__forgeLinkedMedia = { linkedMedia }
 })()
