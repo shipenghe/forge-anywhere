@@ -8,9 +8,10 @@ const source = await readFile(
   'utf8'
 )
 const repository = 'shipenghe/inkloom-forge-anywhere'
+const renamedRepository = 'shipenghe/forge-anywhere'
 const minute = 60 * 1000
 
-function release(version) {
+function release(version, nameOfRepository = repository) {
   const tag = `v${version}`
   const name = `Forge-Anywhere-${tag}.zip`
   return {
@@ -21,7 +22,7 @@ function release(version) {
       {
         name,
         state: 'uploaded',
-        browser_download_url: `https://github.com/${repository}/releases/download/${tag}/${name}`,
+        browser_download_url: `https://github.com/${nameOfRepository}/releases/download/${tag}/${name}`,
       },
     ],
   }
@@ -46,8 +47,11 @@ function fixture(version, remote, storage = {}) {
       Date: { now: () => now },
       async fetch(url, options) {
         requests.push({ url, options })
-        if (remote instanceof Error) throw remote
-        return { ok: true, json: async () => remote }
+        const result = typeof remote === 'function' ? remote(url) : remote
+        if (result instanceof Error) throw result
+        return result?.ok === false
+          ? { ok: false }
+          : { ok: true, json: async () => result }
       },
     })
     vm.runInContext(source, context)
@@ -121,6 +125,32 @@ test('opening settings rechecks a cached Latest result and refreshes the popup c
   assert.equal(f.requests.length, 2)
 })
 
+test('renamed release assets are accepted through the old API redirect', async () => {
+  const remote = release('1.0.41', renamedRepository)
+  const f = fixture('1.0.40', remote)
+  const result = await f.check()
+  assert.equal(result.available, true)
+  assert.equal(result.downloadUrl, remote.assets[0].browser_download_url)
+  assert.equal(
+    result.releaseUrl,
+    `https://github.com/${renamedRepository}/releases/tag/v1.0.41`
+  )
+  assert.equal(f.requests.length, 1)
+})
+
+test('new API is used when the old repository endpoint stops responding', async () => {
+  const remote = release('1.0.41', renamedRepository)
+  const f = fixture('1.0.40', (url) =>
+    url.includes(`/${repository}/`) ? { ok: false } : remote
+  )
+  assert.equal((await f.check()).downloadUrl, remote.assets[0].browser_download_url)
+  assert.equal(f.requests.length, 2)
+  assert.equal(
+    f.requests[1].url,
+    `https://api.github.com/repos/${renamedRepository}/releases/latest`
+  )
+})
+
 test('drafts, prereleases, and untrusted or missing ZIPs do not trigger updates', async () => {
   const candidate = release('1.0.15')
   for (const remote of [
@@ -153,8 +183,8 @@ test('older cache entries do not block a fresh check after upgrading', async () 
   }
   const f = fixture('1.0.14', new Error('offline'), oldCache)
   assert.equal(await f.check(), null)
-  assert.equal(f.requests.length, 1)
+  assert.equal(f.requests.length, 2)
   f.publish(release('1.0.15'))
   assert.equal((await f.check()).available, true)
-  assert.equal(f.requests.length, 2)
+  assert.equal(f.requests.length, 3)
 })
