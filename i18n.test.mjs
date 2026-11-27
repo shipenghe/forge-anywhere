@@ -143,7 +143,7 @@ test('invalid saved settings follow browser; a failed save leaves the active pre
   assert.equal(i18n.locale(), 'en')
   await assert.rejects(i18n.setPreference('fr'))
 })
-async function openOptions(release = null) {
+async function openOptions(release = null, userAgent = 'Chrome/140.0') {
   const nodes = Object.fromEntries(
     [
       'language',
@@ -153,6 +153,7 @@ async function openOptions(release = null) {
       'version-detail',
       'update-link',
       'latest-badge',
+      'open-extension-details',
     ].map((id) => [
       id,
       {
@@ -175,12 +176,16 @@ async function openOptions(release = null) {
     getElementById: (id) => nodes[id],
     querySelectorAll: () => [],
   }
-  const { i18n, context, saved } = load('en', storage(), { document })
+  const { i18n, context, saved } = load('en', storage(), {
+    document,
+    navigator: { userAgent },
+  })
   const openedUrls = []
   context.chrome.tabs = {
     create: async ({ url }) => openedUrls.push(url),
   }
   context.chrome.runtime = {
+    id: 'abcdefghijklmnop',
     getManifest: () => ({ version: '1.0.14' }),
     sendMessage: async () => ({ ok: true, release }),
   }
@@ -189,6 +194,20 @@ async function openOptions(release = null) {
   await new Promise((r) => setImmediate(r))
   return { nodes, saved, openedUrls }
 }
+
+test('settings open this extension’s details to reveal the installation folder', async () => {
+  const chromeOptions = await openOptions()
+  await chromeOptions.nodes['open-extension-details'].events.click()
+  assert.deepEqual(chromeOptions.openedUrls, [
+    'chrome://extensions/?id=abcdefghijklmnop',
+  ])
+
+  const edgeOptions = await openOptions(null, 'Chrome/140.0 Edg/140.0')
+  await edgeOptions.nodes['open-extension-details'].events.click()
+  assert.deepEqual(edgeOptions.openedUrls, [
+    'edge://extensions/?id=abcdefghijklmnop',
+  ])
+})
 
 test('options save immediately, sync their labels, and retain the last saved value on failure', async () => {
   const { nodes, saved } = await openOptions()

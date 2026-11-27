@@ -7,6 +7,7 @@
   const versionDetail = document.getElementById('version-detail')
   const updateLink = document.getElementById('update-link')
   const latestBadge = document.getElementById('latest-badge')
+  const detailsButton = document.getElementById('open-extension-details')
   let statusMessage = ''
   let release
   const installedVersion = chrome.runtime.getManifest().version
@@ -44,6 +45,18 @@
   updateLink.addEventListener('click', () => {
     if (release?.available && release.releaseUrl)
       void chrome.tabs.create({ url: release.releaseUrl }).catch(() => {})
+  })
+  detailsButton.addEventListener('click', async () => {
+    const browser = navigator.userAgent.includes('Edg/') ? 'edge' : 'chrome'
+    try {
+      await chrome.tabs.create({
+        url: `${browser}://extensions/?id=${chrome.runtime.id}`,
+      })
+    } catch {
+      statusMessage = '无法打开扩展详情，请从浏览器菜单打开扩展管理页。'
+      status.dataset.kind = 'error'
+      render()
+    }
   })
   select.addEventListener('change', async () => {
     select.disabled = true

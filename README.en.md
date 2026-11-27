@@ -1,14 +1,16 @@
-# Forge Anywhere · v1.0.41
+# Forge Anywhere · v1.0.42
 
 Send inspiration to your canvas. Send images, videos and audio from webpages to an open Forge or Tusi canvas.
 
 ## Install
 
-1. Open the [latest GitHub release](https://github.com/shipenghe/forge-anywhere/releases/latest). Download `Forge-Anywhere-v1.0.41.zip` from Assets, then extract it and keep the `Forge-Anywhere` folder on your computer.
+1. Open the [latest GitHub release](https://github.com/shipenghe/forge-anywhere/releases/latest). Download `Forge-Anywhere-v1.0.42.zip` from Assets, then extract it and keep the `Forge-Anywhere` folder on your computer.
 2. Open `chrome://extensions` in Chrome, or `edge://extensions` in Edge. Turn on **Developer mode**.
 3. Choose **Load unpacked** and select the extracted `Forge-Anywhere` folder. Pin the extension to your toolbar for easy access.
 
 When you open the popup or settings, the extension checks the latest GitHub release. If an update is available, the settings gear shows a red dot and the version in settings shows a red **Update** badge. Click the badge to open the corresponding GitHub release page and download the ZIP. Extract it, replace the files in your existing extension folder, and click **Reload** on the browser’s extension management page. Refresh media pages and set your destination canvas again. A green **Latest** badge appears in settings when the installed version matches the latest release. The extension is installed locally and is not currently listed in the Chrome Web Store.
+
+If you cannot find the existing extension folder, select **View extension details** in settings, then select the folder path shown on the browser’s details page. The extension does not read or show your absolute local path.
 
 If an older version does not show an update, download the latest release from the GitHub link above and update it manually.
 
@@ -82,6 +84,6 @@ npm run build
 npm run package
 ```
 
-The package command builds the local catalogs and remux bundle, then writes `dist/Forge-Anywhere-v1.0.41.zip` with one `Forge-Anywhere/` folder. Tests, fixtures, development dependencies, and Git history are excluded. The npm `private` flag prevents accidental npm publishing; it does not control GitHub repository visibility.
+The package command builds the local catalogs and remux bundle, then writes `dist/Forge-Anywhere-v1.0.42.zip` with one `Forge-Anywhere/` folder. Tests, fixtures, development dependencies, and Git history are excluded. The npm `private` flag prevents accidental npm publishing; it does not control GitHub repository visibility.
 
 The generated video fixture is committed, so tests do not require FFmpeg. See [fixtures/README.md](fixtures/README.md) for optional regeneration instructions. Keep the bundled third-party license and notice when distributing the extension. Loading from a different directory may assign a new extension ID and require setting preferences, permissions, and the destination again.

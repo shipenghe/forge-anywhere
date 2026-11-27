@@ -819,6 +819,18 @@
   "updateCheckUnavailable": {
     "message": "Couldn’t check for updates"
   },
+  "installLocationTitle": {
+    "message": "Installation folder"
+  },
+  "installLocationHint": {
+    "message": "Select the folder path shown in your browser’s extension details to reveal it in your file manager."
+  },
+  "viewExtensionDetails": {
+    "message": "View extension details"
+  },
+  "extensionDetailsOpenFailed": {
+    "message": "Couldn’t open extension details. Open the extensions page from the browser menu."
+  },
   "text_56ae3eedcb0e": {
     "message": "Destination canvas",
     "description": "接收画布"
