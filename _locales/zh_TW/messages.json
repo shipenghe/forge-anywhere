@@ -826,7 +826,7 @@
     "message": "在浏览器扩展详情页点击显示的目录路径，即可在文件管理器中定位插件。"
   },
   "viewExtensionDetails": {
-    "message": "查看扩展详情"
+    "message": "查看扩展详情和安装目录"
   },
   "extensionDetailsOpenFailed": {
     "message": "无法打开扩展详情，请从浏览器菜单打开扩展管理页。"

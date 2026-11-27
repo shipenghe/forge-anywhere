@@ -826,7 +826,7 @@
     "message": "Select the folder path shown in your browser’s extension details to reveal it in your file manager."
   },
   "viewExtensionDetails": {
-    "message": "View extension details"
+    "message": "View extension details and installation folder"
   },
   "extensionDetailsOpenFailed": {
     "message": "Couldn’t open extension details. Open the extensions page from the browser menu."
