@@ -63,7 +63,7 @@ npm run package
 
 <table>
   <tr>
-    <td><a href="https://github.com/shipenghe/douzou/blob/main/README.en.md"><img src="https://raw.githubusercontent.com/shipenghe/douzou/main/icons/icon48.png" width="48" height="48" alt="DouZou"></a></td>
+    <td><a href="https://github.com/shipenghe/douzou/blob/main/README.en.md"><img src="https://raw.githubusercontent.com/shipenghe/douzou/main/icons/icon128.png" width="56" height="56" alt="DouZou"></a></td>
     <td><strong><a href="https://github.com/shipenghe/douzou/blob/main/README.en.md">DouZou</a></strong><br>Save images, videos, and audio from webpages to your computer.</td>
   </tr>
 </table>

@@ -63,7 +63,7 @@ npm run package
 
 <table>
   <tr>
-    <td><a href="https://github.com/shipenghe/douzou#readme"><img src="https://raw.githubusercontent.com/shipenghe/douzou/main/icons/icon48.png" width="48" height="48" alt="兜走 DouZou"></a></td>
+    <td><a href="https://github.com/shipenghe/douzou#readme"><img src="https://raw.githubusercontent.com/shipenghe/douzou/main/icons/icon128.png" width="56" height="56" alt="兜走 DouZou"></a></td>
     <td><strong><a href="https://github.com/shipenghe/douzou#readme">兜走 DouZou</a></strong><br>把网页图片、视频和音频保存到电脑。</td>
   </tr>
 </table>
