@@ -47,8 +47,6 @@
 
 找不到原安装目录时，可在设置页点击 **查看扩展详情和安装目录**，再从浏览器扩展详情页打开该路径。
 
-想把媒体存到电脑，可以使用 [兜走 DouZou](https://github.com/shipenghe/douzou)。
-
 ## 从源码构建
 
 需要 Node.js 20 或更新版本。在仓库目录运行：
@@ -60,3 +58,12 @@ npm run package
 ```
 
 `npm run package` 会构建本地化资源和视频组装 bundle，生成 `dist/Forge-Anywhere-v1.0.43.zip`。从源码调试时，运行 `npm run build`，再在扩展管理页加载仓库根目录。常规测试使用已提交的样本，样本生成方式见 [fixtures/README.md](fixtures/README.md)。
+
+## 其他插件
+
+<table>
+  <tr>
+    <td><a href="https://github.com/shipenghe/douzou#readme"><img src="https://raw.githubusercontent.com/shipenghe/douzou/main/icons/icon48.png" width="48" height="48" alt="兜走 DouZou"></a></td>
+    <td><strong><a href="https://github.com/shipenghe/douzou#readme">兜走 DouZou</a></strong><br>把网页图片、视频和音频保存到电脑。</td>
+  </tr>
+</table>

@@ -47,8 +47,6 @@ Open the release from the **Update** badge in Settings, or download the latest Z
 
 To locate the current folder, use **View extension details and installation folder** in Settings, then open the path shown on the browser's extension details page.
 
-To save media to your computer, use [DouZou](https://github.com/shipenghe/douzou).
-
 ## Build from source
 
 With Node.js 20 or later, run the following from the repository:
@@ -60,3 +58,12 @@ npm run package
 ```
 
 `npm run package` builds the language catalogs and video remux bundle and creates `dist/Forge-Anywhere-v1.0.43.zip`. To debug from source, run `npm run build` and load the repository root on the browser's extensions page. Tests use the committed fixture. See [fixtures/README.md](fixtures/README.md) for fixture generation.
+
+## More extensions
+
+<table>
+  <tr>
+    <td><a href="https://github.com/shipenghe/douzou/blob/main/README.en.md"><img src="https://raw.githubusercontent.com/shipenghe/douzou/main/icons/icon48.png" width="48" height="48" alt="DouZou"></a></td>
+    <td><strong><a href="https://github.com/shipenghe/douzou/blob/main/README.en.md">DouZou</a></strong><br>Save images, videos, and audio from webpages to your computer.</td>
+  </tr>
+</table>
