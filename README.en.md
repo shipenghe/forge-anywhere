@@ -66,4 +66,8 @@ npm run package
     <td><a href="https://github.com/shipenghe/douzou/blob/main/README.en.md"><img src="https://raw.githubusercontent.com/shipenghe/douzou/main/icons/icon128.png" width="56" height="56" alt="DouZou"></a></td>
     <td><strong><a href="https://github.com/shipenghe/douzou/blob/main/README.en.md">DouZou</a></strong><br>Save images, videos, and audio from webpages to your computer.</td>
   </tr>
+  <tr>
+    <td><a href="https://github.com/shipenghe/geshao-collector/blob/main/README.en.md"><img src="https://raw.githubusercontent.com/shipenghe/geshao-collector/main/icons/icon128.png" width="56" height="56" alt="Geshao Collector"></a></td>
+    <td><strong><a href="https://github.com/shipenghe/geshao-collector/blob/main/README.en.md">Geshao Collector</a></strong><br>Collect audio and lyrics from music websites for your medleys.</td>
+  </tr>
 </table>

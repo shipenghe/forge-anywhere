@@ -66,4 +66,8 @@ npm run package
     <td><a href="https://github.com/shipenghe/douzou#readme"><img src="https://raw.githubusercontent.com/shipenghe/douzou/main/icons/icon128.png" width="56" height="56" alt="兜走 DouZou"></a></td>
     <td><strong><a href="https://github.com/shipenghe/douzou#readme">兜走 DouZou</a></strong><br>把网页图片、视频和音频保存到电脑。</td>
   </tr>
+  <tr>
+    <td><a href="https://github.com/shipenghe/geshao-collector#readme"><img src="https://raw.githubusercontent.com/shipenghe/geshao-collector/main/icons/icon128.png" width="56" height="56" alt="歌烧素材助手"></a></td>
+    <td><strong><a href="https://github.com/shipenghe/geshao-collector#readme">歌烧素材助手</a></strong><br>从音乐网页收集音频与歌词，为制作串烧准备素材。</td>
+  </tr>
 </table>
