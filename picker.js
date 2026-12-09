@@ -255,11 +255,15 @@
     try {
       if (kind === 'image') globalThis.__forgeSelectedImage = element
       if (kind === 'video') globalThis.__forgeSelectedVideo = element
+      const tiktokVideoId =
+        kind === 'video' &&
+        globalThis.__forgeVideoCandidates.tiktokSelectionId?.(element)
       const result = await chrome.runtime.sendMessage({
         kind: 'MEDIA_SELECTED',
         url,
         mediaKind: kind,
         ...(displayUrl && { displayUrl }),
+        ...(tiktokVideoId && { tiktokVideoId }),
         videoCandidates:
           kind === 'video'
             ? globalThis.__forgeVideoCandidates.videoCandidates(element)

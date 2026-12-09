@@ -17,6 +17,7 @@
   let targetCheckedAt = 0
   let stateRequest = null
   let busy = false
+  let pendingTikTokVideoId = null
   let iconFailed = false
   let statusTimer
   let selectionTimer
@@ -220,12 +221,15 @@
     return element ? { element } : null
   }
 
-  function hide() {
+  function hide(keepSelection = false) {
     serial++
-    media = null
-    mediaControl = null
-    mediaSurface = null
-    selectedUrl = null
+    if (!keepSelection) {
+      media = null
+      mediaControl = null
+      mediaSurface = null
+      selectedUrl = null
+      noticeMessage = ''
+    }
     host.style.display = 'none'
     notice.hidden = true
     clearTimeout(statusTimer)
@@ -245,7 +249,7 @@
       rect.left >= innerWidth ||
       rect.top >= innerHeight
     ) {
-      hide()
+      hide(busy)
       return
     }
     const right = Math.min(rect.right, innerWidth) - 8
@@ -255,7 +259,7 @@
       right - 36 < Math.max(rect.left, 0) ||
       top + 36 > (audio ? innerHeight : Math.min(rect.bottom, innerHeight))
     ) {
-      hide()
+      hide(busy)
       return
     }
     host.style.left = `${Math.round(right - 36)}px`
@@ -294,10 +298,27 @@
     return stateRequest
   }
   async function contextmenu(event) {
-    if (stopped || busy || !event.isTrusted) return
+    if (stopped || !event.isTrusted) return
     if ((event.composedPath?.() || []).includes(host)) return
-    lastPointer = { x: event.clientX, y: event.clientY }
+    const pointer = { x: event.clientX, y: event.clientY }
     const hit = findMedia(event)
+    if (busy) {
+      // Dismissal can hide the progress without changing the in-flight item.
+      const candidate = hit?.element
+      if (!candidate || candidate !== media) return
+      const previousPointer = lastPointer
+      lastPointer = pointer
+      const anchor = selectionAnchor()
+      const audio = candidate.tagName === 'AUDIO'
+      if (!visibleAt(anchor, pointer.x, pointer.y, audio)) {
+        lastPointer = previousPointer
+        return
+      }
+      place(anchor, audio)
+      if (host.style.display === 'block' && noticeMessage)
+        say(noticeMessage, true)
+      return
+    }
     if (!hit?.element) {
       hide()
       return
@@ -306,8 +327,9 @@
     const candidateUrl = candidate.currentSrc || candidate.src
     const generation = ++serial
     const allowed = await hasTarget(true)
-    if (generation !== serial || stopped) return
+    if (generation !== serial || stopped || busy) return
     if (!allowed) return hide()
+    lastPointer = pointer
     media = candidate
     mediaControl = control
     mediaSurface = candidate.tagName === 'AUDIO' ? null : hit.anchor ?? null
@@ -315,6 +337,9 @@
     const anchor = selectionAnchor()
     const audio = candidate.tagName === 'AUDIO'
     if (!visibleAt(anchor, event.clientX, event.clientY, audio)) return hide()
+    clearTimeout(statusTimer)
+    noticeMessage = ''
+    notice.hidden = true
     button.disabled = false
     updateButtonLabel()
     place(anchor, audio)
@@ -323,8 +348,14 @@
     idleTimer = setTimeout(hide, 8000)
   }
   function selectionAnchor() {
-    if (!media?.isConnected || (media.currentSrc || media.src) !== selectedUrl)
-      return null
+    if (!media?.isConnected) return null
+    if (busy && pendingTikTokVideoId) {
+      const current = globalThis.__forgeVideoCandidates?.selectedTikTokVideo?.(
+        selectedUrl,
+        pendingTikTokVideoId
+      )
+      if (current?.video !== media) return null
+    } else if ((media.currentSrc || media.src) !== selectedUrl) return null
     if (mediaSurface) {
       const { x, y } = lastPointer
       if (media.tagName === 'VIDEO') {
@@ -363,10 +394,10 @@
   }
   function outside(event) {
     if ((event.composedPath?.() || []).includes(host)) return
-    hide()
+    hide(busy)
   }
   function keydown(event) {
-    if (event.key === 'Escape') hide()
+    if (event.key === 'Escape') hide(busy)
   }
   function say(value, pending = false) {
     if (stopped) return
@@ -411,6 +442,7 @@
     if (!event.isTrusted || busy) return
     event.preventDefault()
     event.stopPropagation()
+    serial++
     if (!targetAvailable) {
       busy = true
       button.disabled = true
@@ -452,7 +484,11 @@
     button.textContent = '…'
     button.setAttribute('aria-busy', 'true')
     say('正在准备…', true)
-    pendingTimer = setTimeout(() => say('仍在处理中，请稍候', true), 10000)
+    pendingTimer = setTimeout(() => {
+      const message = '仍在处理中，请稍候'
+      if (host.style.display === 'none') noticeMessage = message
+      else say(message, true)
+    }, 10000)
     let temporaryUrl
     try {
       let transferUrl = url
@@ -469,6 +505,11 @@
         return changedSelection()
       if (mediaKind === 'image') globalThis.__forgeSelectedImage = selected
       if (mediaKind === 'video') globalThis.__forgeSelectedVideo = selected
+      const tiktokVideoId =
+        mediaKind === 'video'
+          ? globalThis.__forgeVideoCandidates?.tiktokSelectionId?.(selected)
+          : null
+      pendingTikTokVideoId = tiktokVideoId
       const source =
         mediaKind === 'image'
           ? { displayUrl: transferUrl }
@@ -477,6 +518,7 @@
               videoCandidates:
                 globalThis.__forgeVideoCandidates?.videoCandidates(selected) ||
                 [],
+              ...(tiktokVideoId ? { tiktokVideoId } : {}),
             }
           : {}
       const result = await chrome.runtime.sendMessage({
@@ -497,6 +539,7 @@
       clearTimeout(pendingTimer)
       if (temporaryUrl) URL.revokeObjectURL(temporaryUrl)
       busy = false
+      pendingTikTokVideoId = null
       button.disabled = !selectionAnchor()
       button.setAttribute('aria-busy', 'false')
       button.textContent = iconFailed ? 'FA' : ''

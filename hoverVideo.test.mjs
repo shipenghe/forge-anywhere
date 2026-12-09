@@ -102,6 +102,7 @@ test('anchors the right-click video action to the visible TikTok play surface', 
     Object.assign(video,{readyState:4,videoWidth:360,videoHeight:640}); video.style.opacity='0';
     player.append(video,overlay); document.body.append(player);
     globalThis.__forgeVideoCandidates.tiktokCardVideo = node => node===player ? {video} : null;
+    globalThis.__forgeVideoCandidates.tiktokSelectionId = node => node===video ? '7751938122345678901' : null;
   `)
   try {
     await f.ctx.listeners.contextmenu(f.ctx.eventFor(f.ctx.overlay))
@@ -114,6 +115,7 @@ test('anchors the right-click video action to the visible TikTok play surface', 
     )
     assert.equal(sent?.mediaKind, 'video')
     assert.equal(sent?.url, 'blob:https://www.tiktok.com/current')
+    assert.equal(sent?.tiktokVideoId, '7751938122345678901')
   } finally {
     f.ctx.__forgeHoverVideoCleanup()
   }
@@ -741,9 +743,13 @@ test('long inline images use a bounded local blob URL that survives until handof
   )
   const fetched = []
   const revoked = []
-  f.ctx.fetch = async (url) => {
+  let finishRead
+  f.ctx.fetch = (url) => {
     fetched.push(url)
-    return { blob: async () => ({ size: 4500, type: 'image/png' }) }
+    return new Promise((resolve) => {
+      finishRead = () =>
+        resolve({ blob: async () => ({ size: 4500, type: 'image/png' }) })
+    })
   }
   f.ctx.URL = {
     createObjectURL: (blob) => {
@@ -761,6 +767,9 @@ test('long inline images use a bounded local blob URL that survives until handof
     })
   }
   const pending = f.ctx.created[2].listeners.click(f.ctx.clickFor(true))
+  f.ctx.listeners.pointerdown(f.ctx.eventFor(f.ctx.document.body, 900, 700))
+  assert.equal(f.ctx.created[0].style.display, 'none')
+  finishRead()
   await new Promise((resolve) => setImmediate(resolve))
   assert.equal(fetched.length, 1)
   assert.ok(fetched[0].startsWith('data:'))
@@ -842,22 +851,62 @@ test('hides when scrolling the selected media away from its original right-click
   )
 })
 
-test('outside pointerdown during a send hides the button without cancelling the send', async () => {
+test('right-click restores dismissed send progress only for the same media', async () => {
   const f = await fixture()
-  f.run(`globalThis.video=new HTMLVideoElement();document.body.append(video)`)
+  const timers = new Map()
+  let id = 0
+  f.ctx.setTimeout = (fn, delay) => {
+    timers.set(++id, { fn, delay })
+    return id
+  }
+  f.ctx.clearTimeout = (key) => timers.delete(key)
+  f.run(`
+    globalThis.video = new HTMLVideoElement();
+    globalThis.other = new HTMLVideoElement(video.currentSrc);
+    other.rect = {left:600,top:600,right:1000,bottom:850,width:400,height:250};
+    document.body.append(video, other);
+    const work = '7706846067882462486';
+    const originalUrl = video.currentSrc;
+    __forgeVideoCandidates.tiktokSelectionId = candidate => candidate === video ? work : undefined;
+    __forgeVideoCandidates.selectedTikTokVideo = (url, id) => url === originalUrl && id === work ? {video} : null;
+  `)
+  const [host, , button, , notice] = f.ctx.created
   await f.ctx.listeners.contextmenu(f.ctx.eventFor(f.ctx.video))
   let finish
-  f.ctx.chrome.runtime.sendMessage = () =>
-    new Promise((resolve) => {
+  f.ctx.chrome.runtime.sendMessage = (message) => {
+    f.ctx.sent.push(message)
+    return new Promise((resolve) => {
       finish = resolve
     })
-  const pending = f.ctx.created[2].listeners.click(f.ctx.clickFor(true))
+  }
+  const pending = button.listeners.click(f.ctx.clickFor(true))
   f.ctx.listeners.pointerdown(f.ctx.eventFor(f.ctx.document.body, 900, 700))
-  assert.equal(f.ctx.created[0].style.display, 'none')
+  assert.equal(host.style.display, 'none')
+  await f.ctx.listeners.contextmenu(f.ctx.eventFor(f.ctx.other, 650, 650))
+  assert.equal(host.style.display, 'none', 'a different video can share the same URL')
+  await f.ctx.listeners.contextmenu(f.ctx.eventFor(f.ctx.video))
+  assert.equal(host.style.display, 'block')
+  assert.equal(notice.textContent, '正在准备…')
+  assert.equal(button.disabled, true)
+  assert.equal(button.attrs['aria-busy'], 'true')
+  await button.listeners.click(f.ctx.clickFor(true))
+  assert.equal(
+    f.ctx.sent.filter(({ kind }) => kind === 'HOVER_MEDIA_SEND').length,
+    1
+  )
+  f.ctx.listeners.keydown({ key: 'Escape' })
+  const delayed = [...timers.values()].find(({ delay }) => delay === 10000)
+  assert.ok(delayed)
+  delayed.fn()
+  assert.equal(host.style.display, 'none', 'a progress update respects dismissal')
+  f.ctx.video.currentSrc = 'https://video.example/alternate.mp4'
+  await f.ctx.listeners.contextmenu(f.ctx.eventFor(f.ctx.video))
+  assert.equal(notice.textContent, '仍在处理中，请稍候')
+  f.ctx.listeners.pointerdown(f.ctx.eventFor(f.ctx.document.body, 900, 700))
   finish({ ok: true, message: '视频已交给画布' })
   await pending
-  assert.equal(f.ctx.created[0].style.display, 'block')
-  assert.equal(f.ctx.created[4].textContent, '视频已交给画布')
+  assert.equal(host.style.display, 'block')
+  assert.equal(notice.textContent, '视频已交给画布')
   f.ctx.messageListener(
     { kind: 'HOVER_MEDIA_STOP' },
     { id: 'test-id' },
@@ -918,6 +967,44 @@ test('pending video feedback survives source replacement and reports a delayed f
     { id: 'test-id' },
     () => {}
   )
+})
+
+test('a late target lookup cannot replace feedback from an intervening send', async () => {
+  const f = await fixture()
+  f.run(`
+    globalThis.video = new HTMLVideoElement();
+    globalThis.other = new HTMLVideoElement('blob:https://video.example/two');
+    other.rect = {left:600,top:600,right:1000,bottom:850,width:400,height:250};
+    document.body.append(video, other);
+  `)
+  const [host, , button, , notice] = f.ctx.created
+  try {
+    await f.ctx.listeners.contextmenu(f.ctx.eventFor(f.ctx.video))
+    const left = host.style.left
+    let finishLookup
+    f.ctx.chrome.runtime.sendMessage = (message) => {
+      f.ctx.sent.push(message)
+      if (message.kind === 'HOVER_MEDIA_STATE')
+        return new Promise((resolve) => {
+          finishLookup = resolve
+        })
+      return Promise.resolve({ ok: true, message: '视频已交给画布' })
+    }
+    const lookup = f.ctx.listeners.contextmenu(
+      f.ctx.eventFor(f.ctx.other, 650, 650)
+    )
+    await button.listeners.click(f.ctx.clickFor(true))
+    finishLookup({ ok: true, hasTarget: true })
+    await lookup
+    assert.equal(host.style.left, left)
+    assert.equal(notice.hidden, false)
+    assert.equal(notice.textContent, '视频已交给画布')
+    const sent = f.ctx.sent.filter(({ kind }) => kind === 'HOVER_MEDIA_SEND')
+    assert.equal(sent.length, 1)
+    assert.equal(sent[0].url, f.ctx.video.currentSrc)
+  } finally {
+    f.ctx.__forgeHoverVideoCleanup()
+  }
 })
 
 test('right-click finds nested video after skipping unrelated player control trees', async () => {

@@ -135,6 +135,9 @@ async function sourceMetadata(selection) {
       ...(Number.isFinite(reply.duration) && reply.duration > 0
         ? { sourceDuration: reply.duration }
         : {}),
+      ...(selection.mediaKind === 'video' && isTikTokVideoId(reply.tiktokVideoId)
+        ? { tiktokVideoId: reply.tiktokVideoId }
+        : {}),
       ...(selection.mediaKind === 'audio' && reply.audioScope === 'preview'
         ? { audioScope: 'preview' }
         : {}),
@@ -201,6 +204,10 @@ function normalizeVideoCandidates(values, selected) {
     } catch {}
   }
   return result
+}
+
+function isTikTokVideoId(value) {
+  return typeof value === 'string' && /^\d{10,25}$/.test(value)
 }
 
 function sameSelection(left, right) {
@@ -678,8 +685,9 @@ async function tryTikTokVideo(selection, t, expectedDuration) {
     const [source] = await chrome.scripting.executeScript({
       target,
       world: 'MAIN',
-      func: (url) => globalThis.__forgeVideoCandidates?.tiktokPlaybackUrls(url),
-      args: [selection.url],
+      func: (url, id) =>
+        globalThis.__forgeVideoCandidates?.tiktokPlaybackUrls(url, id),
+      args: [selection.url, selection.tiktokVideoId ?? null],
     })
     if (source?.frameId !== 0 || source.documentId !== selection.documentId)
       return false
@@ -715,6 +723,9 @@ async function tryTikTokVideo(selection, t, expectedDuration) {
           kind: 'READ_TIKTOK_VIDEO',
           url: selection.url,
           playbackUrl: url.href,
+          ...(selection.tiktokVideoId && {
+            tiktokVideoId: selection.tiktokVideoId,
+          }),
           transferId: t.id,
           mediaKind: 'video',
           expectedDuration,
@@ -968,7 +979,10 @@ async function runImport(contextSelection, existingTransfer) {
       mediaActivity.title ||= prior.title || ''
     }
     await save({ mediaActivity, ...(!contextSelection ? { selection } : {}) })
-    const { audioTrackDuration, ...metadata } = await sourceMetadata(selection)
+    const { audioTrackDuration, tiktokVideoId, ...metadata } =
+      await sourceMetadata(selection)
+    if (!selection.tiktokVideoId && tiktokVideoId)
+      selection.tiktokVideoId = tiktokVideoId
     await updateActivity(selection.mediaId, metadata).catch(() => {})
     const target = await currentTarget()
     t.target = target
@@ -1605,6 +1619,9 @@ async function handle(message, sender) {
       url: message.url,
       mediaKind,
       ...(mediaKind === 'image' ? { displayUrl: message.url } : {}),
+      ...(mediaKind === 'video' && isTikTokVideoId(message.tiktokVideoId)
+        ? { tiktokVideoId: message.tiktokVideoId }
+        : {}),
       videoCandidates:
         mediaKind === 'video'
           ? normalizeVideoCandidates(message.videoCandidates, message.url)
@@ -1723,6 +1740,9 @@ async function handle(message, sender) {
         ...(message.mediaKind === 'image' &&
         typeof message.displayUrl === 'string'
           ? { displayUrl: message.displayUrl }
+          : {}),
+        ...(message.mediaKind === 'video' && isTikTokVideoId(message.tiktokVideoId)
+          ? { tiktokVideoId: message.tiktokVideoId }
           : {}),
         videoCandidates:
           message.mediaKind === 'video'

@@ -188,6 +188,28 @@ test('reads the full playback URL from the selected TikTok detail player', () =>
     assert.equal(tiktokCdnVideoUrl(source), null)
 })
 
+test('keeps selecting the same TikTok work when its player switches from blob to direct playback', () => {
+  const lookup = tiktokFixture({
+    active: {
+      urls: [{ url: activeVideoUrl }],
+      extra: { id: itemId, format: 'MP4', url: [activeVideoUrl, playbackUrl] },
+    },
+  })
+  const { video } = lookup.selectedTikTokVideo(blobUrl)
+  const selectedId = lookup.tiktokSelectionId(video)
+  assert.equal(selectedId, itemId)
+  video.currentSrc = activeVideoUrl
+
+  assert.equal(lookup.selectedTikTokVideo(blobUrl), null)
+  assert.equal(lookup.selectedTikTokVideo(blobUrl, selectedId)?.video, video)
+  assert.ok(lookup.tiktokPlaybackUrls(blobUrl, selectedId).includes(playbackUrl))
+  assert.equal(lookup.selectedTikTokVideo(blobUrl, '7751938122345678901'), null)
+  video.currentSrc = ''
+  assert.equal(lookup.selectedTikTokVideo(blobUrl, selectedId)?.video, video)
+  video.currentSrc = 'https://example.com/unrelated.mp4'
+  assert.equal(lookup.selectedTikTokVideo(blobUrl, selectedId), null)
+})
+
 test('prefers the active MP4 rendition bound to the same TikTok item', () => {
   const active = {
     urls: [{ url: activeVideoUrl }],

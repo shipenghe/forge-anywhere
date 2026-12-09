@@ -37,6 +37,10 @@
       if (title && !/^https?:\/\//i.test(title)) result.title = title
       if (!image && Number.isFinite(media.duration) && media.duration > 0)
         result.duration = media.duration
+      if (message.mediaKind === 'video') {
+        const id = globalThis.__forgeVideoCandidates?.tiktokSelectionId?.(media)
+        if (id) result.tiktokVideoId = id
+      }
       if (audio) {
         if (media.hasAttribute?.('data-forge-qq-song')) {
           if (media.hasAttribute('data-forge-qq-trial'))
@@ -85,7 +89,7 @@
     const candidates = globalThis.__forgeVideoCandidates
     const player =
       message.mediaKind === 'video' &&
-      candidates?.selectedTikTokVideo(message.url)
+      candidates?.selectedTikTokVideo(message.url, message.tiktokVideoId)
     const url = candidates?.tiktokPlaybackRequestUrl(
       message.playbackUrl,
       player?.id
@@ -128,7 +132,7 @@
       clearTimeout(bodyDeadline)
       request.abort()
     }
-    const current = candidates.selectedTikTokVideo(message.url)
+    const current = candidates.selectedTikTokVideo(message.url, player.id)
     if (
       location.pathname !== pathname ||
       current?.video !== player.video ||

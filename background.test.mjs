@@ -1535,11 +1535,12 @@ test('keeps automatic capture across a pending snapshot and releases it after de
 })
 
 test('a TikTok blob can send the complete MP4 through hover and context menu', async () => {
+  const tiktokVideoId = '7706846067882462486'
   const url = 'blob:https://www.tiktok.com/selected'
   const result = 'https://v16-webapp-prime.us.tiktok.com/video/tos/selected'
   const alternate = `${result}-alternate`
   const playback =
-    'https://www.tiktok.com/aweme/v1/play/?item_id=7706846067882462486&video_id=selected_video_file'
+    `https://www.tiktok.com/aweme/v1/play/?item_id=${tiktokVideoId}&video_id=selected_video_file`
   for (const entryPoint of ['hover', 'context']) {
     const f = fixture('video/mp4')
     f.grantExisting()
@@ -1557,7 +1558,7 @@ test('a TikTok blob can send the complete MP4 through hover and context menu', a
     await f.send({ kind: 'SET_TARGET', tabId: 1 })
     if (entryPoint === 'hover') {
       const reply = await f.send(
-        { kind: 'HOVER_MEDIA_SEND', mediaKind: 'video', url },
+        { kind: 'HOVER_MEDIA_SEND', mediaKind: 'video', tiktokVideoId, url },
         {
           id: 'test-id',
           tab: { id: 2 },
@@ -1579,7 +1580,8 @@ test('a TikTok blob can send the complete MP4 through hover and context menu', a
     )
     assert.equal(probe.target.tabId, 2)
     assert.deepEqual(Array.from(probe.target.documentIds), ['tiktok-document'])
-    assert.deepEqual(Array.from(probe.args), [url])
+    const expectedId = entryPoint === 'hover' ? tiktokVideoId : null
+    assert.deepEqual(Array.from(probe.args), [url, expectedId])
     assert.ok(
       f.scriptCalls.some(
         (call) =>
@@ -1594,6 +1596,7 @@ test('a TikTok blob can send the complete MP4 through hover and context menu', a
     )
     assert.equal(f.pageVideoReads[0].options.documentId, 'tiktok-document')
     assert.equal(f.pageVideoReads[0].message.url, url)
+    assert.equal(f.pageVideoReads[0].message.tiktokVideoId, expectedId ?? undefined)
     assert.equal(f.pageVideoReads[0].message.playbackUrl, result)
     assert.deepEqual(f.captureCalls, [])
     assert.deepEqual(f.uploadBytes(), f.bytes)

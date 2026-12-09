@@ -120,12 +120,14 @@ test('TikTok reads only a complete verified file while the same video is selecte
   )
   let partial = false
   let switchVideo = false
+  let switchSource = false
   const document = { querySelectorAll: () => [video] }
   const f = fixture(
     async (resource, options) => {
       assert.equal(resource, playbackUrl)
       assert.equal(options.credentials, 'omit')
       assert.equal(options.redirect, 'error')
+      if (switchSource) video.currentSrc = playbackUrl
       if (switchVideo) location.pathname = '/@example/video/7721456380012345679'
       return new Response(body, { status: partial ? 206 : 200 })
     },
@@ -145,8 +147,13 @@ test('TikTok reads only a complete verified file while the same video is selecte
   partial = true
   assert.equal((await f.readTikTok(request)).ok, false)
   partial = false
+  switchSource = true
+  assert.equal((await f.readTikTok({ ...request, tiktokVideoId: id })).ok, true)
+  assert.equal((await f.readTikTok({ ...request, tiktokVideoId: id })).ok, true)
+  f.sent.length = 0
+  assert.equal((await f.readTikTok({ ...request, tiktokVideoId: '7721456380012345679' })).ok, false)
   switchVideo = true
-  assert.equal((await f.readTikTok(request)).ok, false)
+  assert.equal((await f.readTikTok({ ...request, tiktokVideoId: id })).ok, false)
   assert.deepEqual(f.sent, [])
 })
 

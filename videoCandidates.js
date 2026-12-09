@@ -126,25 +126,32 @@
     return { video: videos[0], wrapper, id }
   }
 
-  function selectedTikTokVideo(selectedUrl) {
-    if (
-      !isTikTokPage() ||
-      typeof selectedUrl !== 'string' ||
-      (!selectedUrl.startsWith(`blob:${location.origin}/`) &&
-        !tiktokCdnVideoUrl(selectedUrl))
+  function isTikTokVideoSource(url) {
+    return (
+      typeof url === 'string' &&
+      (url.startsWith(`blob:${location.origin}/`) || !!tiktokCdnVideoUrl(url))
     )
-      return null
+  }
+
+  function selectedTikTokVideo(selectedUrl, selectedId) {
+    if (!isTikTokPage() || !isTikTokVideoSource(selectedUrl)) return null
     const detailId = /^\/@[^/]+\/video\/(\d{10,25})\/?$/.exec(
       location.pathname
     )?.[1]
     if (!detailId && !/^\/(?:foryou\/?)?$/.test(location.pathname)) return null
     let selected
     for (const video of document.querySelectorAll('video')) {
-      if (!video.isConnected || (video.currentSrc || video.src) !== selectedUrl)
-        continue
+      const url = video.currentSrc || video.src
+      if (!video.isConnected || (url && !isTikTokVideoSource(url))) continue
+      if (!selectedId && url !== selectedUrl) continue
       const wrapper = video.closest('.tiktok-web-player')
       const id = tiktokPlayerId(wrapper)
-      if (!id || (detailId && id !== detailId)) continue
+      if (
+        !id ||
+        (selectedId && id !== selectedId) ||
+        (detailId && id !== detailId)
+      )
+        continue
       if (
         !detailId &&
         tiktokCardVideo(video.closest(TIKTOK_CARD_PLAYER))?.video !== video
@@ -154,6 +161,11 @@
       selected = { video, wrapper, id }
     }
     return selected || null
+  }
+
+  function tiktokSelectionId(video) {
+    const selected = selectedTikTokVideo(video.currentSrc || video.src)
+    return selected?.video === video ? selected.id : undefined
   }
 
   function activeTikTokUrls(source, id) {
@@ -186,8 +198,8 @@
 
   // TikTok can keep a default URL in the React props after it switches to a
   // different rendition. Keep only sources bound to the selected work.
-  function tiktokPlaybackUrls(selectedUrl) {
-    const selected = selectedTikTokVideo(selectedUrl)
+  function tiktokPlaybackUrls(selectedUrl, selectedId) {
+    const selected = selectedTikTokVideo(selectedUrl, selectedId)
     if (!selected) return []
     const { wrapper, id } = selected
     const fiberKey = Object.keys(wrapper).find((key) =>
@@ -208,7 +220,8 @@
         declaredUrl = props.url
       if (activeUrls.length && declaredUrl) break
     }
-    return [...new Set([...activeUrls, declaredUrl, selectedUrl])]
+    const currentUrl = selected.video.currentSrc || selected.video.src
+    return [...new Set([...activeUrls, declaredUrl, currentUrl])]
       .filter((url) => tiktokPlaybackRequestUrl(url, id))
       .slice(0, MAX_TIKTOK_PLAYBACK_URLS)
   }
@@ -217,6 +230,7 @@
     videoCandidates,
     tiktokCardVideo,
     selectedTikTokVideo,
+    tiktokSelectionId,
     tiktokPlaybackUrls,
     tiktokCdnVideoUrl,
     tiktokPlaybackRequestUrl,
