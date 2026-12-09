@@ -82,6 +82,7 @@ test('anchors audio to the QQ Music bar and refuses a changed track', async () =
   `)
   await f.ctx.listeners.contextmenu(f.ctx.eventFor(f.ctx.bar))
   assert.equal(f.ctx.created[0].style.display, 'block')
+  assert.equal(f.ctx.created[2].title, '发送音频到画布')
   assert.equal(f.ctx.created[2].attrs['aria-label'], '发送音频到画布')
   f.ctx.track.currentSrc = 'https://cdn.example/two.mp3'
   await f.ctx.created[2].listeners.click(f.ctx.clickFor(true))
@@ -105,6 +106,7 @@ test('anchors the right-click video action to the visible TikTok play surface', 
   try {
     await f.ctx.listeners.contextmenu(f.ctx.eventFor(f.ctx.overlay))
     assert.equal(f.ctx.created[0].style.display, 'block')
+    assert.equal(f.ctx.created[2].title, '发送视频到画布')
     assert.equal(f.ctx.created[2].attrs['aria-label'], '发送视频到画布')
     await f.ctx.created[2].listeners.click(f.ctx.clickFor(true))
     const sent = f.ctx.sent.find(
@@ -165,6 +167,7 @@ test('anchors the right-click button to the sibling painting a loaded image and 
   try {
     await f.ctx.listeners.contextmenu(f.ctx.eventFor(f.ctx.image))
     assert.equal(f.ctx.created[0].style.display, 'block')
+    assert.equal(f.ctx.created[2].title, '发送图片到画布')
     assert.equal(f.ctx.created[2].attrs['aria-label'], '发送图片到画布')
     f.ctx.paint.style.backgroundImage = 'none'
     await f.ctx.created[2].listeners.click(f.ctx.clickFor(true))

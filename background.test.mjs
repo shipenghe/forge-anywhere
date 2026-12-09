@@ -27,7 +27,6 @@ function fixture(mime = 'image/png', controller, playback, imageApis = {}) {
   let contextListener
   let removedListener
   let updatedListener
-  let menu = null
   const menus = new Map()
   const openedTabs = []
   let grantPermission = true
@@ -108,19 +107,17 @@ function fixture(mime = 'image/png', controller, playback, imageApis = {}) {
       },
     },
     contextMenus: {
-      removeAll(done) {
+      async removeAll(done) {
         menus.clear()
-        menu = null
         done?.()
       },
       create(value, done) {
         menus.set(value.id, value)
-        if (value.id === 'send-media-to-canvas') menu = value
         done?.()
+        return value.id
       },
       async update(_id, value) {
         menus.set(_id, { ...menus.get(_id), ...value })
-        if (_id === 'send-media-to-canvas') menu = menus.get(_id)
       },
       onClicked: {
         addListener(fn) {
@@ -467,7 +464,6 @@ function fixture(mime = 'image/png', controller, playback, imageApis = {}) {
     },
     install: () => installedListener(),
     startup: () => startupListener(),
-    menu: () => menu,
     menus,
     openedTabs,
     context: (info, tab = tabs.get(2)) => contextListener(info, tab),
@@ -1150,6 +1146,13 @@ async function waitFor(predicate) {
   assert.fail('Timed out waiting for the context-menu action')
 }
 
+function assertMenu(menus, id, title, contexts) {
+  const item = menus.get(id)
+  assert.ok(item, `Missing context-menu item: ${id}`)
+  assert.equal(item.title, title)
+  assert.deepEqual(Array.from(item.contexts), contexts)
+}
+
 test('image context menu reports handoff without claiming upload success', async () => {
   const f = fixture('image/png')
   f.grantExisting()
@@ -1381,7 +1384,7 @@ test('a real video context menu reports video processing without an image-cover 
   f.install()
   await f.send({ kind: 'SET_TARGET', tabId: 1 })
   f.context({
-    menuItemId: 'send-media-to-canvas',
+    menuItemId: 'send-media-to-canvas-video',
     mediaType: 'video',
     srcUrl: 'https://cdn.example.com/video.mp4',
     linkUrl: 'https://example.com/watch/123',
@@ -1389,6 +1392,22 @@ test('a real video context menu reports video processing without an image-cover 
   await waitFor(() => f.storage.lastStatus === '视频已交给画布')
   assert.doesNotMatch(f.storage.lastStatus, /图片|上传成功|上传完成|已保存/)
   assert.deepEqual(f.uploadBytes(), f.bytes)
+})
+
+test('a typed context-menu item does not send a different media type', async () => {
+  const f = fixture('video/mp4')
+  f.install()
+  await f.send({ kind: 'SET_TARGET', tabId: 1 })
+  await f.context({
+    menuItemId: 'send-media-to-canvas-image',
+    mediaType: 'video',
+    srcUrl: 'https://cdn.example.com/video.mp4',
+    linkUrl: 'https://example.com/watch/123',
+  })
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(f.fetchUrls.length, 0)
+  assert.equal(f.permissionsRequested.length, 0)
+  assert.equal(f.calls.some(({ type }) => type === 'BEGIN'), false)
 })
 
 test('MSE output reports video processing and retains the no-audio notice', async () => {
@@ -1617,19 +1636,11 @@ test('right-click exports displayed pixels without requesting access or fetching
   const f = fixture()
   f.displayedImage()
   f.install()
-  await waitFor(() => f.menu() !== null)
-  assert.equal(f.menu().title, '打开 Forge')
-  assert.deepEqual(Array.from(f.menu().contexts), [
-    'image',
-    'video',
-    'audio',
-    'link',
-  ])
   await f.send({ kind: 'SET_TARGET', tabId: 1 })
-  assert.equal(f.menu().title, '发送到画布')
   const info = {
-    menuItemId: 'send-media-to-canvas',
+    menuItemId: 'send-media-to-canvas-image',
     srcUrl: 'https://cdn.example.com/photo.png',
+    linkUrl: 'https://example.com/photos/123',
     mediaType: 'image',
     frameId: 0,
   }
@@ -1641,8 +1652,6 @@ test('right-click exports displayed pixels without requesting access or fetching
   assert.deepEqual(f.uploadBytes(), Buffer.from([1, 2, 3]))
   assert.equal(f.fetchUrls.length, 0)
   assert.equal(f.permissionsRequested.length, 0)
-  await f.send({ kind: 'CLEAR_TARGET' })
-  assert.equal(f.menu().title, '打开 Forge')
 })
 
 test('right-click keeps a prior selection visible in the badge and scopes its status to the source tab', async () => {
@@ -1890,7 +1899,9 @@ test('right-click defers origin access without uploading and clears a closed tar
   )
   f.removeTab(1)
   await waitFor(
-    () => f.storage.target === null && f.menu().title === '打开 Forge'
+    () =>
+      f.storage.target === null &&
+      f.menus.get('open-forge-home')?.title === '打开 Forge'
   )
 })
 
@@ -1933,9 +1944,12 @@ test('target navigation invalidates the menu without affecting unrelated tabs', 
   f.updateTab(2, { status: 'loading' })
   await new Promise((resolve) => setImmediate(resolve))
   assert.ok(f.storage.target)
+  assertMenu(f.menus, 'send-media-to-canvas-video', '发送视频到画布', ['video'])
   f.updateTab(1, { url: 'http://localhost:3000/detail/another-canvas' })
   await waitFor(
-    () => f.storage.target === null && f.menu().title === '打开 Forge'
+    () =>
+      f.storage.target === null &&
+      f.menus.get('open-forge-home')?.title === '打开 Forge'
   )
 })
 
@@ -2397,15 +2411,16 @@ test('common failures use the same short message in the response and media card'
   }
 })
 
-test('missing destination offers Forge home without acquiring media or permissions', async () => {
+test('the native menu switches between Forge home and the media actions', async () => {
   const f = fixture()
-  f.menus.set('open-forge-home', { id: 'open-forge-home', visible: false })
+  f.menus.set('obsolete-menu-entry', { id: 'obsolete-menu-entry' })
   f.install()
-  await waitFor(() => f.menu()?.title === '打开 Forge')
+  const homeContexts = ['image', 'video', 'audio', 'link']
+  await waitFor(() => f.menus.has('open-forge-home'))
   assert.equal(f.menus.size, 1)
-  assert.equal(f.menu().title, '打开 Forge')
+  assertMenu(f.menus, 'open-forge-home', '打开 Forge', homeContexts)
   f.context({
-    menuItemId: 'send-media-to-canvas',
+    menuItemId: 'open-forge-home',
     mediaType: 'video',
     srcUrl: 'https://cdn.example/video.mp4',
   })
@@ -2416,11 +2431,14 @@ test('missing destination offers Forge home without acquiring media or permissio
   assert.equal(f.calls.length, 0)
   assert.equal(f.storage.selection, undefined)
   await f.send({ kind: 'SET_TARGET', tabId: 1 })
-  assert.equal(f.menus.size, 1)
-  assert.equal(f.menu().title, '发送到画布')
+  assert.equal(f.menus.size, 4)
+  assertMenu(f.menus, 'send-media-to-canvas-image', '发送图片到画布', ['image'])
+  assertMenu(f.menus, 'send-media-to-canvas-video', '发送视频到画布', ['video'])
+  assertMenu(f.menus, 'send-media-to-canvas-audio', '发送音频到画布', ['audio'])
+  assertMenu(f.menus, 'send-media-to-canvas', '发送素材到画布', ['link'])
   await f.send({ kind: 'CLEAR_TARGET' })
-  assert.equal(f.menu().title, '打开 Forge')
   assert.equal(f.menus.size, 1)
+  assertMenu(f.menus, 'open-forge-home', '打开 Forge', homeContexts)
 })
 
 test('Forge home entry allows extension UI and authorized top-frame scripts only', async () => {

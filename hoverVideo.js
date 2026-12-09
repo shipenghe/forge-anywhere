@@ -48,8 +48,7 @@
   `
   const button = document.createElement('button')
   button.type = 'button'
-  button.title = t('发送到画布')
-  button.setAttribute('aria-label', t('发送素材到画布'))
+  updateButtonLabel()
   // Embedded copy of the packaged Forge favicon; no requests to the host page.
   const icon = document.createElement('img')
   icon.alt = ''
@@ -104,12 +103,16 @@
       element?.tagName === 'AUDIO'
     )
   }
-  function sendLabel(element) {
-    if (!targetAvailable) return '打开 Forge'
-    if (element?.tagName === 'AUDIO') return '发送音频到画布'
-    return element instanceof HTMLImageElement
-      ? '发送图片到画布'
-      : '发送视频到画布'
+  function updateButtonLabel() {
+    let label = '打开 Forge'
+    if (targetAvailable) {
+      label = '发送素材到画布'
+      if (media?.tagName === 'AUDIO') label = '发送音频到画布'
+      else if (media instanceof HTMLImageElement) label = '发送图片到画布'
+      else if (media instanceof HTMLVideoElement) label = '发送视频到画布'
+    }
+    button.title = t(label)
+    button.setAttribute('aria-label', button.title)
   }
   function resolveMedia(candidates, x, y) {
     if (candidates.size === 1) return [...candidates][0]
@@ -313,8 +316,7 @@
     const audio = candidate.tagName === 'AUDIO'
     if (!visibleAt(anchor, event.clientX, event.clientY, audio)) return hide()
     button.disabled = false
-    button.title = t(targetAvailable ? '发送到画布' : '打开 Forge')
-    button.setAttribute('aria-label', t(sendLabel(candidate)))
+    updateButtonLabel()
     place(anchor, audio)
     watchSelection()
     clearTimeout(idleTimer)
@@ -539,8 +541,7 @@
   for (const type of buttonEvents)
     window.addEventListener(type, captureButtonEvent, true)
   const unsubscribeLanguage = globalThis.ForgeI18n?.subscribe(() => {
-    button.title = t(targetAvailable ? '发送到画布' : '打开 Forge')
-    button.setAttribute('aria-label', t(sendLabel(media)))
+    updateButtonLabel()
     notice.textContent = t(noticeMessage)
   })
   function stop() {

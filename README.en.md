@@ -1,4 +1,4 @@
-# Forge Anywhere · v1.0.48
+# Forge Anywhere · v1.0.49
 
 [简体中文](README.md)
 
@@ -16,7 +16,7 @@ Send images, videos, and audio from webpages to an open Forge or Tusi canvas. Fo
 ## Send your first item
 
 1. Sign in to Forge or Tusi and open a workflow canvas. Open Forge Anywhere on that tab and click **Set destination**. Keep the canvas tab open.
-2. Switch to a webpage with media. Right-click an image, video, or audio player and choose **Send to canvas**. If the site has its own context menu, click the Forge icon that appears near the media after you right-click. You can also open the extension panel, click **Choose media**, select an item on the page, and click **Send to canvas**.
+2. Switch to a webpage with media. Right-click an image, video, or audio player and choose **Send image to canvas**, **Send video to canvas**, or **Send audio to canvas**. If the site has its own context menu, hover over the Forge icon that appears after you right-click to confirm the detected type, then click to send. You can also open the extension panel, click **Choose media**, select an item on the page, and click **Send to canvas**.
 3. Grant site access if prompted. If the panel shows **Allow and retry**, use that button to continue. Media can be hosted on a different domain from the page you are visiting.
 4. **Sent** means the extension has handed the file to the canvas. Click **Open** beside the destination to confirm that the canvas uploaded the file and created a node.
 
@@ -57,7 +57,7 @@ npm test
 npm run package
 ```
 
-`npm run package` builds the language catalogs and video remux bundle and creates `dist/Forge-Anywhere-v1.0.48.zip`. To debug from source, run `npm run build` and load the repository root on the browser's extensions page. Tests use the committed fixture. See [fixtures/README.md](fixtures/README.md) for fixture generation.
+`npm run package` builds the language catalogs and video remux bundle and creates `dist/Forge-Anywhere-v1.0.49.zip`. To debug from source, run `npm run build` and load the repository root on the browser's extensions page. Tests use the committed fixture. See [fixtures/README.md](fixtures/README.md) for fixture generation.
 
 ## More extensions
 

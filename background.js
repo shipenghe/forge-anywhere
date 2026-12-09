@@ -1,8 +1,14 @@
 const CHANNEL = 'forge-media-import-v2'
 const CHUNK_SIZE = 192 * 1024
 const CONTEXT_MENU_ID = 'send-media-to-canvas'
+const OPEN_FORGE_MENU_ID = 'open-forge-home'
 const FORGE_HOME_URL = 'https://forge.art/'
 const MEDIA_KINDS = ['image', 'video', 'audio']
+const MEDIA_MENU_LABELS = {
+  image: '发送图片到画布',
+  video: '发送视频到画布',
+  audio: '发送音频到画布',
+}
 const SOURCE_PERMISSION_CODES = [
   'VIDEO_SOURCE_PERMISSION',
   'IMAGE_SOURCE_PERMISSION',
@@ -29,6 +35,7 @@ void globalThis.forgeMseController?.recover().catch(() => {})
 void globalThis.forgeMediaEntryController?.recover().catch(() => {})
 let transfer = null
 let targetGeneration = 0
+let contextMenuWrite = Promise.resolve()
 let videoPlaybackWrite = Promise.resolve()
 const weiboMediaRuleCleanup = chrome.declarativeNetRequest
   ?.updateSessionRules({ removeRuleIds: [WEIBO_MEDIA_RULE_ID] })
@@ -262,21 +269,53 @@ async function selectionPreview(expected) {
   return { ok: true, selection: result }
 }
 
-async function refreshContextMenu() {
-  await globalThis.ForgeI18n?.ready
-  const generation = targetGeneration
-  const { target } = await state()
-  if (generation !== targetGeneration) return
-  try {
-    await chrome.contextMenus.update(CONTEXT_MENU_ID, {
-      enabled: true,
-      visible: true,
-      title: t(target ? '发送到画布' : '打开 Forge'),
-      contexts: [...MEDIA_KINDS, 'link'],
+function refreshContextMenu() {
+  contextMenuWrite = contextMenuWrite
+    .then(async () => {
+      await globalThis.ForgeI18n?.ready
+      const { target } = await state()
+      const entries = target
+        ? [
+            ...MEDIA_KINDS.map((kind) => ({
+              id: `${CONTEXT_MENU_ID}-${kind}`,
+              title: t(MEDIA_MENU_LABELS[kind]),
+              contexts: [kind],
+            })),
+            {
+              id: CONTEXT_MENU_ID,
+              title: t('发送素材到画布'),
+              contexts: ['link'],
+            },
+          ]
+        : [
+            {
+              id: OPEN_FORGE_MENU_ID,
+              title: t('打开 Forge'),
+              contexts: [...MEDIA_KINDS, 'link'],
+            },
+          ]
+      // Rebuild the active entries so hidden actions cannot cause Chrome to
+      // put a single matching item inside a submenu.
+      await chrome.contextMenus.removeAll()
+      await Promise.all(
+        entries.map(
+          (entry) =>
+            new Promise((resolve) => {
+              chrome.contextMenus.create(
+                { ...entry, documentUrlPatterns: ['http://*/*', 'https://*/*'] },
+                () => {
+                  void chrome.runtime.lastError
+                  resolve()
+                }
+              )
+            })
+        )
+      )
     })
-  } catch {
-    // The menu may not yet exist while the extension is being installed.
-  }
+    .catch(() => {
+      // A browser menu error must not block setting or clearing a destination.
+    })
+  return contextMenuWrite
 }
 
 async function invalidateTarget(tabId, changeInfo, expectedSessionId) {
@@ -1283,9 +1322,15 @@ async function contextSelection(info, tab) {
 }
 
 async function sendFromContextMenu(info, tab) {
-  if (info.menuItemId !== CONTEXT_MENU_ID || !tab?.id) return
+  if (!tab?.id) return
+  const { menuItemId, mediaType } = info
+  const opensForge = menuItemId === OPEN_FORGE_MENU_ID
+  const matchesMedia =
+    MEDIA_KINDS.includes(mediaType) &&
+    menuItemId === `${CONTEXT_MENU_ID}-${mediaType}`
+  if (!opensForge && menuItemId !== CONTEXT_MENU_ID && !matchesMedia) return
   try {
-    if (!(await state()).target) {
+    if (opensForge || !(await state()).target) {
       await openForge()
       return
     }
@@ -1928,23 +1973,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 chrome.runtime.onInstalled.addListener(() => {
   void globalThis.forgeMediaEntryController?.recover().catch(() => {})
   storeVideoPlayback()
-  // Chrome groups multiple registered items even if only one is visible.
-  // Remove the previous version's entries, then keep one changing action.
-  chrome.contextMenus.removeAll(() => {
-    void chrome.runtime.lastError
-    chrome.contextMenus.create(
-      {
-        id: CONTEXT_MENU_ID,
-        title: t('打开 Forge'),
-        contexts: [...MEDIA_KINDS, 'link'],
-        documentUrlPatterns: ['http://*/*', 'https://*/*'],
-      },
-      () => {
-        void chrome.runtime.lastError
-        void refreshContextMenu()
-      }
-    )
-  })
+  void refreshContextMenu()
 })
 chrome.runtime.onStartup.addListener(() => {
   void globalThis.forgeMediaEntryController?.recover().catch(() => {})
