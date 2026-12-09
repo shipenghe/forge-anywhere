@@ -72,6 +72,7 @@ function tiktokPlayer({
   currentSrc = blobUrl,
   declaredUrl = tiktokVideoUrl,
   videoSource = {},
+  urlList,
   mediaKeys = null,
   isConnected = true,
   active,
@@ -84,6 +85,7 @@ function tiktokPlayer({
           id: propsId,
           url: declaredUrl,
           videoSource,
+          urlList,
           ...(active && {
             player: { player: { __controller: { __source: active } } },
           }),
@@ -202,7 +204,9 @@ test('keeps selecting the same TikTok work when its player switches from blob to
 
   assert.equal(lookup.selectedTikTokVideo(blobUrl), null)
   assert.equal(lookup.selectedTikTokVideo(blobUrl, selectedId)?.video, video)
-  assert.ok(lookup.tiktokPlaybackUrls(blobUrl, selectedId).includes(playbackUrl))
+  assert.ok(
+    lookup.tiktokPlaybackUrls(blobUrl, selectedId).includes(playbackUrl)
+  )
   assert.equal(lookup.selectedTikTokVideo(blobUrl, '7751938122345678901'), null)
   video.currentSrc = ''
   assert.equal(lookup.selectedTikTokVideo(blobUrl, selectedId)?.video, video)
@@ -224,6 +228,77 @@ test('prefers the active MP4 rendition bound to the same TikTok item', () => {
     { ...active.extra, url: ['https://example.com/other'] },
   ])
     assert.deepEqual(urls({ ...active, extra }), [tiktokVideoUrl])
+})
+
+test('uses verified declared MP4 URLs when the active TikTok rendition is DASH', () => {
+  const mirror = `${tiktokVideoUrl}-mirror`
+  const routes = [tiktokVideoUrl, mirror, playbackUrl]
+  const dashUrl = `${playbackUrl}&quality=source`
+  const active = {
+    urls: [{ url: dashUrl }],
+    extra: { id: itemId, format: 'DASH', codec: 'h265', url: [dashUrl] },
+  }
+  const videoSource = {
+    id: itemId,
+    format: 'MP4',
+    codecType: 'h264',
+    url: routes,
+  }
+  const result = (overrides = {}) =>
+    Array.from(
+      tiktokFixture({
+        active,
+        videoSource,
+        urlList: routes,
+        ...overrides,
+      }).tiktokPlaybackUrls(blobUrl)
+    )
+  assert.deepEqual(result(), routes)
+  assert.deepEqual(result({ urlList: [tiktokVideoUrl, mirror] }), [
+    tiktokVideoUrl,
+    mirror,
+  ])
+  assert.deepEqual(
+    result({ urlList: [tiktokVideoUrl, `${mirror}-unmatched`, dashUrl] }),
+    [tiktokVideoUrl]
+  )
+  assert.deepEqual(
+    result({ videoSource: { ...videoSource, url: [tiktokVideoUrl, mirror] } }),
+    [tiktokVideoUrl, mirror]
+  )
+  const wrongItem = playbackUrl.replace(itemId, '7751938122345678901')
+  assert.deepEqual(
+    result({
+      urlList: [tiktokVideoUrl, wrongItem],
+      videoSource: { ...videoSource, url: [tiktokVideoUrl, wrongItem] },
+    }),
+    [tiktokVideoUrl]
+  )
+  for (const invalid of [
+    { ...videoSource, id: '7751938122345678901' },
+    { ...videoSource, format: 'DASH' },
+    { ...videoSource, format: 'HLS' },
+  ])
+    assert.deepEqual(result({ videoSource: invalid }), [])
+  assert.deepEqual(result({ videoSource: {} }), [tiktokVideoUrl])
+})
+
+test('keeps the declared TikTok MP4 fallback within the budget after active MP4 URLs', () => {
+  const mirrors = Array.from({ length: 4 }, (_, i) => `${activeVideoUrl}-${i}`)
+  const activePlayback = `${playbackUrl}&quality=720p`
+  const active = {
+    urls: [...mirrors, activePlayback].map((url) => ({ url })),
+    extra: { id: itemId, format: 'MP4', url: [...mirrors, activePlayback] },
+  }
+  const urlList = [tiktokVideoUrl, `${tiktokVideoUrl}-mirror`, playbackUrl]
+  const { tiktokPlaybackUrls, MAX_TIKTOK_PLAYBACK_URLS } = tiktokFixture({
+    active,
+    videoSource: { id: itemId, format: 'MP4', url: urlList },
+    urlList,
+  })
+  const result = Array.from(tiktokPlaybackUrls(blobUrl))
+  assert.equal(result.length, MAX_TIKTOK_PLAYBACK_URLS)
+  assert.deepEqual(result, [...mirrors, activePlayback, playbackUrl])
 })
 
 test('keeps the active TikTok rendition and its declared mirrors in playback order', () => {

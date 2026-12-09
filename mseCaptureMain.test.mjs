@@ -31,7 +31,9 @@ function setup({
     globalThis.URL = { createObjectURL() { return 'blob:fixture/' + nextUrl++ }, revokeObjectURL() {} }
     globalThis.SourceBuffer = class SourceBuffer {
       constructor() { this.mode='segments'; this.timestampOffset=0; this.appendWindowStart=0; this.appendWindowEnd=Infinity }
-      appendBuffer() { if (this.offsetAfterAppend !== undefined) this.timestampOffset = this.offsetAfterAppend } changeType() {} abort() {}
+      appendBuffer() { if (this.offsetAfterAppend !== undefined) this.timestampOffset = this.offsetAfterAppend }
+      changeType() {}
+      abort() { if (this.failAbort) throw new Error('native abort failed') }
     }
     globalThis.MediaSource = class MediaSource { addSourceBuffer() { return new SourceBuffer() } }
     globalThis.videos = []
@@ -74,6 +76,58 @@ function setup({
   )
   vm.runInContext(script, ctx)
   return (code) => vm.runInContext(code, ctx)
+}
+
+function tikTokFeed({
+  foregroundTop = 16,
+  neighborTop = 797,
+  recognizedNeighbor = true,
+  origin = 'https://www.tiktok.com',
+  pathname = '/',
+} = {}) {
+  const run = setup({ automatic: true })
+  run(`
+    window.innerHeight = 813
+    window.location = ${JSON.stringify({ origin, pathname })}
+    function cardVideo(url, id, top) {
+      const card = {
+        nodeType: 1,
+        matches: (selector) => selector === 'section[id^="media-card-"]',
+      }
+      const container = {
+        nodeType: 1,
+        parentElement: card,
+        querySelectorAll: (selector) => selector === '.tiktok-web-player' ? [wrapper] : [],
+      }
+      const wrapper = {
+        nodeType: 1,
+        id: 'xgwrapper-0-' + id,
+        parentElement: container,
+        querySelectorAll: (selector) => selector === 'video' ? [video] : [],
+      }
+      const video = visible(url, {
+        parentElement: wrapper,
+        closest: (selector) => selector === 'div[class*="--DivVideoPlayerContainer"]' ? container : null,
+        getBoundingClientRect: () => ({
+          left: 100, top, right: 540, bottom: top + 781, width: 440, height: 781,
+        }),
+      })
+      return video
+    }
+    const foregroundSource = new MediaSource()
+    const foregroundUrl = URL.createObjectURL(foregroundSource)
+    const foregroundTrack = foregroundSource.addSourceBuffer('video/mp4')
+    const neighborSource = new MediaSource()
+    const neighborUrl = URL.createObjectURL(neighborSource)
+    const neighborTrack = neighborSource.addSourceBuffer('video/mp4')
+    const foreground = cardVideo(foregroundUrl, '7712345678901234567', ${foregroundTop})
+    const neighbor = cardVideo(neighborUrl, '7812345678901234567', ${neighborTop})
+    if (!${recognizedNeighbor}) neighbor.closest = () => null
+    videos.push(foreground, neighbor)
+    foregroundTrack.appendBuffer(concat(box('moov'), box('moof', [21]), box('mdat', [22])))
+    neighborTrack.appendBuffer(concat(box('moov'), box('moof', [31]), box('mdat', [32])))
+  `)
+  return run
 }
 
 test('keeps only initialization before selection and captures only selected MediaSource afterward', () => {
@@ -192,6 +246,45 @@ test('ignores hidden or offscreen video elements when identifying the sole visib
     `globalThis.a = new MediaSource(); globalThis.url = URL.createObjectURL(a); globalThis.track = a.addSourceBuffer('video/mp4'); videos.push(visible(url), visible('blob:hidden',{display:'none'}), visible('blob:offscreen',{getBoundingClientRect(){return {left:1100,top:0,right:1200,bottom:100,width:100,height:100}}})); track.appendBuffer(concat(box('ftyp'),box('moov'),box('moof'),box('mdat'))); __forgeMseCapture.select(url)`
   )
   assert.equal(run('__forgeMseCapture.snapshot().tracks.length'), 1)
+})
+
+test('retains the foreground TikTok video when only the next card edge is visible', () => {
+  const run = tikTokFeed({ pathname: '/foryou' })
+  run('__forgeMseCapture.select(foregroundUrl)')
+  const snapshot = run('__forgeMseCapture.snapshot()')
+  assert.equal(snapshot.tracks.length, 1)
+  assert.equal(snapshot.tracks[0].parts.length, 4)
+  assert.equal(run('__forgeMseCapture.read(0, 3, 0, 9).at(-1)'), 22)
+})
+
+test('does not reuse the foreground TikTok fragments for its preloaded neighbor', () => {
+  const run = tikTokFeed()
+  run('__forgeMseCapture.select(neighborUrl)')
+  assert.throws(() => run('__forgeMseCapture.snapshot()'), {
+    code: 'MSE_SEGMENTS_PENDING',
+  })
+  run(
+    "neighborTrack.appendBuffer(concat(box('moof', [41]), box('mdat', [42])))"
+  )
+  assert.equal(run('__forgeMseCapture.snapshot().tracks[0].parts.length'), 4)
+  assert.equal(run('__forgeMseCapture.read(0, 3, 0, 9).at(-1)'), 42)
+})
+
+test('keeps the ambiguous-player guard for partially visible or unverified cards', () => {
+  for (const options of [
+    { neighborTop: 380 },
+    { neighborTop: 680 },
+    { foregroundTop: -650 },
+    { recognizedNeighbor: false },
+    { origin: 'https://www.tiktok.com.example.org' },
+    { pathname: '/@creator/video/7712345678901234567' },
+  ]) {
+    const run = tikTokFeed(options)
+    run('__forgeMseCapture.select(foregroundUrl)')
+    assert.throws(() => run('__forgeMseCapture.snapshot()'), {
+      code: 'MSE_SEGMENTS_PENDING',
+    })
+  }
 })
 
 test('drops older provisional fragments when the shared memory budget would overflow', () => {
@@ -388,6 +481,60 @@ test('a native abort discards split bytes without borrowing the previous initial
   `)
   assert.equal(run('__forgeMseCapture.read(0, 1, 8, 1)[0]'), 11)
   assert.equal(run('__forgeMseCapture.read(0, 3, 8, 1)[0]'), 22)
+})
+
+test('a successful native abort drops only the unfinished trailing fragment', () => {
+  const run = setup({ automatic: true })
+  run(`
+    const source = new MediaSource(); const url = URL.createObjectURL(source)
+    const track = source.addSourceBuffer('video/mp4'); videos.push(visible(url))
+    track.appendBuffer(concat(box('ftyp'), box('moov'), box('moof',[11]), box('mdat',[12])))
+    track.abort()
+    __forgeMseCapture.select(url)
+    track.appendBuffer(concat(box('moof',[21]), box('free',[22]), box('mdat',[23,24]).slice(0,-1)))
+    track.abort()
+    track.appendBuffer(concat(box('moof',[31]), box('mdat',[32])))
+  `)
+  const snapshot = run('__forgeMseCapture.snapshot()')
+  assert.deepEqual(Array.from(snapshot.tracks[0].parts), Array(6).fill(9))
+  assert.deepEqual(
+    Array.from({ length: 4 }, (_, index) =>
+      run(`__forgeMseCapture.read(0, ${index + 2}, 8, 1)[0]`)
+    ),
+    [11, 12, 31, 32]
+  )
+})
+
+test('a failed native abort leaves both the open fragment and its partial data intact', () => {
+  const run = setup()
+  run(`
+    const source = new MediaSource(); const url = URL.createObjectURL(source)
+    const track = source.addSourceBuffer('video/mp4'); videos.push(visible(url))
+    track.appendBuffer(concat(box('ftyp'), box('moov')))
+    __forgeMseCapture.select(url)
+    const data = box('mdat',[21,22])
+    track.appendBuffer(concat(box('moof'), data.slice(0,-1)))
+    track.failAbort = true
+  `)
+  assert.throws(() => run('track.abort()'), /native abort failed/)
+  run('track.appendBuffer(data.slice(-1)); __forgeMseCapture.snapshot()')
+  assert.deepEqual(
+    Array.from(run('__forgeMseCapture.read(0, 3, 8, 2)')),
+    [21, 22]
+  )
+})
+
+test('a native abort cannot conceal multiple consecutive fragment headers', () => {
+  const run = setup()
+  run(`
+    const source = new MediaSource(); const url = URL.createObjectURL(source)
+    const track = source.addSourceBuffer('video/mp4'); videos.push(visible(url))
+    track.appendBuffer(concat(box('ftyp'), box('moov')))
+    __forgeMseCapture.select(url)
+    track.appendBuffer(concat(box('moof'), box('mdat'), box('moof'), box('moof')))
+    track.abort()
+  `)
+  assert.throws(() => run('__forgeMseCapture.snapshot()'), /视频片段不连续/)
 })
 
 test('keeps media with its own movie initialization across repeated init and format changes', () => {

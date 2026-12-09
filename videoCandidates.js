@@ -196,6 +196,20 @@
     return urls
   }
 
+  function declaredTikTokUrls(source, urlList, id) {
+    if (
+      source.id !== id ||
+      source.format !== 'MP4' ||
+      !Array.isArray(source.url) ||
+      !Array.isArray(urlList)
+    )
+      return []
+    const urls = new Set(source.url.slice(0, 12))
+    return urlList
+      .slice(0, 12)
+      .filter((url) => urls.has(url) && tiktokPlaybackRequestUrl(url, id))
+  }
+
   // TikTok can keep a default URL in the React props after it switches to a
   // different rendition. Keep only sources bound to the selected work.
   function tiktokPlaybackUrls(selectedUrl, selectedId) {
@@ -208,6 +222,7 @@
     let fiber = wrapper[fiberKey]
     let activeUrls = []
     let declaredUrl
+    let declaredUrls = []
     for (let depth = 0; fiber && depth < 8; depth++, fiber = fiber.return) {
       const props = fiber.memoizedProps
       if (props?.id !== id) continue
@@ -216,14 +231,30 @@
           props.player?.player?.__controller?.__source,
           id
         )
-      if (!declaredUrl && props.videoSource && tiktokCdnVideoUrl(props.url))
-        declaredUrl = props.url
-      if (activeUrls.length && declaredUrl) break
+      const source = props.videoSource
+      if (
+        source &&
+        (source.id == null || source.id === id) &&
+        (source.format == null || source.format === 'MP4')
+      ) {
+        if (!declaredUrl && tiktokCdnVideoUrl(props.url))
+          declaredUrl = props.url
+        if (!declaredUrls.length)
+          declaredUrls = declaredTikTokUrls(source, props.urlList, id)
+      }
+      if (activeUrls.length && declaredUrl && declaredUrls.length) break
     }
     const currentUrl = selected.video.currentSrc || selected.video.src
-    return [...new Set([...activeUrls, declaredUrl, currentUrl])]
-      .filter((url) => tiktokPlaybackRequestUrl(url, id))
-      .slice(0, MAX_TIKTOK_PLAYBACK_URLS)
+    const candidates = [
+      ...new Set([...activeUrls, declaredUrl, ...declaredUrls, currentUrl]),
+    ].filter((url) => tiktokPlaybackRequestUrl(url, id))
+    const result = candidates.slice(0, MAX_TIKTOK_PLAYBACK_URLS)
+    const fallback = declaredUrls.find((url) => !tiktokCdnVideoUrl(url))
+    // Reserve room for the verified MP4 fallback when the active rendition
+    // contributes enough mirrors to fill the candidate budget.
+    if (fallback && !result.includes(fallback))
+      result[MAX_TIKTOK_PLAYBACK_URLS - 1] = fallback
+    return result
   }
 
   globalThis.__forgeVideoCandidates = {

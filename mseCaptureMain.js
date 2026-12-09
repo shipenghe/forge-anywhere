@@ -100,6 +100,9 @@
       return new Uint8Array(data.buffer, data.byteOffset, data.byteLength)
     return null
   }
+  function boxType(box) {
+    return String.fromCharCode(...box.subarray(4, 8))
+  }
   function isInit(type) {
     return type === 'ftyp' || type === 'moov'
   }
@@ -116,6 +119,23 @@
     freePendingData(track.pendingBox)
     track.pendingBox = null
     track.headerLength = 0
+  }
+  function discardAbortedFragment(track) {
+    // A successful native abort drops an incomplete media segment. Remove its
+    // retained header and following boxes only when there is one open fragment.
+    let orphan = -1
+    for (let index = track.chunks.length - 1; index >= 0; index--) {
+      const type = boxType(track.chunks[index])
+      if (type === 'mdat') break
+      if (type !== 'moof') continue
+      if (orphan >= 0) return
+      orphan = index
+    }
+    if (orphan < 0) return
+    while (track.chunks.length > orphan) {
+      captureBytes -= track.chunks.pop().byteLength
+      captureParts--
+    }
   }
   function forgetInit(track, type) {
     const bytes = track.init.get(type)
@@ -268,10 +288,56 @@
     }
     return true
   }
+  function foregroundTikTokPlayer(videos) {
+    const { origin, pathname } = window.location || {}
+    const { innerWidth, innerHeight } = window
+    if (
+      !automatic ||
+      !['https://www.tiktok.com', 'https://tiktok.com'].includes(origin) ||
+      !/^\/(?:foryou\/?)?$/.test(pathname) ||
+      !Number.isFinite(innerWidth) ||
+      !Number.isFinite(innerHeight)
+    )
+      return null
+    // TikTok's feed can leave an edge of its preloaded next card in view.
+    // Retain bytes only when every visible player belongs to a verified card.
+    const cards = new Set()
+    let foreground = null
+    for (const video of videos) {
+      const container = video.closest?.(
+        'div[class*="--DivVideoPlayerContainer"]'
+      )
+      const card = container?.parentElement
+      if (!card?.matches('section[id^="media-card-"]') || cards.has(card))
+        return null
+      const [wrapper, other] = container.querySelectorAll('.tiktok-web-player')
+      if (!/^xgwrapper-\d+-\d{10,25}$/.test(wrapper?.id) || other) return null
+      const [media, duplicate] = wrapper.querySelectorAll('video')
+      if (media !== video || duplicate || video.mediaKeys) return null
+      cards.add(card)
+
+      const rect = video.getBoundingClientRect()
+      const width = Math.max(
+        0,
+        Math.min(rect.right, innerWidth) - Math.max(rect.left, 0)
+      )
+      const height = Math.max(
+        0,
+        Math.min(rect.bottom, innerHeight) - Math.max(rect.top, 0)
+      )
+      const visibleFraction = (width * height) / (rect.width * rect.height)
+      if (visibleFraction > 0.5) {
+        if (foreground) return null
+        foreground = video
+      } else if (!(visibleFraction <= 0.1)) return null
+    }
+    return foreground
+  }
   function soleVisiblePlayer() {
     const videos = [...document.querySelectorAll('video')].filter(visibleVideo)
-    if (videos.length !== 1) return null
-    const video = videos[0]
+    const video =
+      videos.length === 1 ? videos[0] : foregroundTikTokPlayer(videos)
+    if (!video) return null
     const url = video.currentSrc || video.src
     const source = sourceByUrl.get(url)
     return source && streams.has(source) ? { video, url, source } : null
@@ -434,7 +500,10 @@
     SourceBuffer.prototype.abort = function () {
       const result = abort.apply(this, arguments)
       const track = !stopped && buffers.get(this)
-      if (track) resetAppendParser(track)
+      if (track) {
+        resetAppendParser(track)
+        if (!frozenParts) discardAbortedFragment(track)
+      }
       return result
     }
   }
@@ -582,14 +651,13 @@
   function wholeFragments(chunks) {
     // appendBoxes already emits complete boxes. A capture can begin with
     // data from an earlier fragment or stop before the next data box arrives.
-    const type = (bytes) => String.fromCharCode(...bytes.subarray(4, 8))
     let start = 0
-    while (start < chunks.length && type(chunks[start]) === 'mdat') start++
+    while (start < chunks.length && boxType(chunks[start]) === 'mdat') start++
     let pending = -1
     let complete = false
     for (let index = start; index < chunks.length; index++) {
       const box = chunks[index]
-      const kind = type(box)
+      const kind = boxType(box)
       if (kind === 'moof') {
         if (pending >= 0) throw new Error('视频片段不连续，请重新采集')
         pending = index
