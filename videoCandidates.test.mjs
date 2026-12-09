@@ -111,6 +111,66 @@ function tiktokFixture({
   return context.__forgeVideoCandidates
 }
 
+function tiktokFeedCard({
+  index = 4,
+  wrapperId = itemId,
+  duplicateVideo = false,
+  duplicateWrapper = false,
+  nestedContainer = false,
+  ...options
+} = {}) {
+  const cardSelector = 'section[id^="media-card-"]'
+  const containerSelector = 'div[class*="--DivVideoPlayerContainer"]'
+  const card = {
+    id: `media-card-${index}`,
+    matches: (selector) => selector === cardSelector,
+  }
+  const video = Object.assign(tiktokPlayer({ wrapperId, ...options }), {
+    tagName: 'VIDEO',
+    readyState: 4,
+    videoWidth: 540,
+    videoHeight: 960,
+    paused: true,
+  })
+  const wrapper = video.closest('.tiktok-web-player')
+  const videos = duplicateVideo ? [video, { ...video }] : [video]
+  const container = {
+    parentElement: nestedContainer ? { matches: () => false } : card,
+    matches: (selector) => selector === containerSelector,
+    querySelectorAll: (selector) => {
+      if (selector !== '.tiktok-web-player') return []
+      return duplicateWrapper ? [wrapper, { ...wrapper }] : [wrapper]
+    },
+    isConnected: true,
+  }
+  wrapper.querySelectorAll = (selector) => (selector === 'video' ? videos : [])
+  wrapper.parentElement = container
+  wrapper.isConnected = true
+  for (const element of videos) {
+    element.parentElement = wrapper
+    element.closest = (selector) => {
+      if (selector === cardSelector) return card
+      if (selector === containerSelector) return container
+      if (selector === '.tiktok-web-player') return wrapper
+      return null
+    }
+  }
+  return { video, videos, wrapper, container }
+}
+
+function tiktokFeedFixture(cards, path = '/') {
+  const context = {
+    URL,
+    location: new URL(path, 'https://www.tiktok.com'),
+    document: {
+      querySelectorAll: (selector) =>
+        selector === 'video' ? cards.flatMap(({ videos }) => videos) : [],
+    },
+  }
+  vm.runInNewContext(source, context)
+  return context.__forgeVideoCandidates
+}
+
 test('reads the full playback URL from the selected TikTok detail player', () => {
   const { tiktokPlaybackUrls, tiktokCdnVideoUrl } = tiktokFixture()
   assert.deepEqual(Array.from(tiktokPlaybackUrls(blobUrl)), [tiktokVideoUrl])
@@ -246,4 +306,79 @@ test('does not use a TikTok player bound to another video or protected media', (
       Array.from(tiktokFixture(options).tiktokPlaybackUrls(blobUrl)),
       []
     )
+})
+
+test('resolves a paused TikTok feed player by its wrapper ID instead of the card index', () => {
+  const anotherId = '7751938122345678901'
+  const otherCard = tiktokFeedCard({
+    index: 3,
+    currentSrc: 'blob:https://www.tiktok.com/another',
+    declaredUrl: `${tiktokVideoUrl}-another-item`,
+  })
+  const card = tiktokFeedCard({
+    wrapperId: anotherId,
+    active: {
+      urls: [{ url: activeVideoUrl }],
+      extra: { id: anotherId, format: 'MP4', url: [activeVideoUrl] },
+    },
+  })
+  for (const path of ['/', '/foryou']) {
+    const { selectedTikTokVideo, tiktokCardVideo, tiktokPlaybackUrls } =
+      tiktokFeedFixture([otherCard, card], path)
+    const bound = tiktokCardVideo(card.container)
+    assert.equal(bound?.video, card.video)
+    assert.equal(bound?.wrapper, card.wrapper)
+    assert.equal(bound?.id, anotherId)
+    assert.equal(selectedTikTokVideo(blobUrl)?.video, card.video)
+    assert.deepEqual(Array.from(tiktokPlaybackUrls(blobUrl)), [
+      activeVideoUrl,
+      tiktokVideoUrl,
+    ])
+  }
+})
+
+test('rejects a TikTok feed source shared across multiple cards', () => {
+  const first = tiktokFeedCard({ index: 3 })
+  const second = tiktokFeedCard({ wrapperId: '7751938122345678901' })
+  const { selectedTikTokVideo, tiktokCardVideo, tiktokPlaybackUrls } =
+    tiktokFeedFixture([first, second])
+  assert.equal(tiktokCardVideo(first.container)?.video, first.video)
+  assert.equal(tiktokCardVideo(second.container)?.video, second.video)
+  assert.equal(selectedTikTokVideo(blobUrl), null)
+  assert.deepEqual(Array.from(tiktokPlaybackUrls(blobUrl)), [])
+})
+
+test('rejects an ambiguous or detached TikTok feed player', () => {
+  for (const options of [
+    { duplicateVideo: true },
+    { duplicateWrapper: true },
+    { nestedContainer: true },
+    { isConnected: false },
+  ]) {
+    const card = tiktokFeedCard(options)
+    const { selectedTikTokVideo, tiktokCardVideo } = tiktokFeedFixture([card])
+    assert.equal(tiktokCardVideo(card.container), null)
+    assert.equal(selectedTikTokVideo(blobUrl), null)
+  }
+})
+
+test('does not read a protected or uninitialized TikTok feed video', () => {
+  for (const options of [{ mediaKeys: {} }, { currentSrc: '' }]) {
+    const card = tiktokFeedCard(options)
+    const { selectedTikTokVideo, tiktokPlaybackUrls } = tiktokFeedFixture([
+      card,
+    ])
+    assert.equal(selectedTikTokVideo(blobUrl), null)
+    assert.deepEqual(Array.from(tiktokPlaybackUrls(blobUrl)), [])
+  }
+})
+
+test('keeps the TikTok player source tied to the exact work on feed and detail pages', () => {
+  const anotherId = '7751938122345678901'
+  const card = tiktokFeedCard({ propsId: anotherId })
+  const feed = tiktokFeedFixture([card])
+  const detail = tiktokFeedFixture([card], `/@creator/video/${anotherId}`)
+  assert.equal(feed.selectedTikTokVideo(blobUrl)?.video, card.video)
+  assert.deepEqual(Array.from(feed.tiktokPlaybackUrls(blobUrl)), [])
+  assert.equal(detail.selectedTikTokVideo(blobUrl), null)
 })

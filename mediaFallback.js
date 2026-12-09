@@ -476,7 +476,27 @@
     return null
   }
 
+  function tiktokVideoSurface(origin, x, y, visibleAt) {
+    const overlay = origin?.closest?.(
+      'div[data-key-interaction][class*="--DivMediaCardOverlay"]'
+    )
+    if (!overlay || !visibleAt(overlay, x, y)) return null
+    const control = origin.closest('a, button, input, [role="button"]')
+    if (control && overlay.contains(control)) return null
+    const player = globalThis.__forgeVideoCandidates?.tiktokCardVideo(
+      overlay.parentElement
+    )
+    if (!player) return null
+    // The paused video can be fully transparent while this same player shows
+    // its poster. Keep the interaction anchored to the visible play surface.
+    return readyVideo(player.video)
+      ? { element: player.video, anchor: overlay }
+      : { element: null }
+  }
+
   function coveredVideo(path, x, y, visibleAt) {
+    const tiktok = tiktokVideoSurface(path[0], x, y, visibleAt)
+    if (tiktok) return tiktok
     const shadow = shadowVideo(path, x, y, visibleAt)
     if (shadow) return shadow
 
@@ -510,12 +530,14 @@
     const controlIndex = stack.indexOf(control)
     if (controlIndex < 0 || controlIndex >= index) return null
     if (
-      stack.slice(0, index).some(
-        (layer) =>
-          !layer.contains(element) &&
-          (layer.matches('img, video, audio, canvas, iframe') ||
-            opaqueBackdrop(getComputedStyle(layer)))
-      )
+      stack
+        .slice(0, index)
+        .some(
+          (layer) =>
+            !layer.contains(element) &&
+            (layer.matches('img, video, audio, canvas, iframe') ||
+              opaqueBackdrop(getComputedStyle(layer)))
+        )
     )
       return null
     return { element }
@@ -597,6 +619,7 @@
     audioPlayer,
     coveredImage,
     coveredVideo,
+    tiktokVideoSurface,
     paintedImage,
     opaqueBackdrop,
   }

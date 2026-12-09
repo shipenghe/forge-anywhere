@@ -7,7 +7,7 @@
   globalThis.__forgeHoverVideoCleanup?.()
   let media = null
   let mediaControl = null
-  let paintedImageAnchor = null
+  let mediaSurface = null
   let selectedUrl = null
   let lastPointer = null
   let stopped = false
@@ -221,7 +221,7 @@
     serial++
     media = null
     mediaControl = null
-    paintedImageAnchor = null
+    mediaSurface = null
     selectedUrl = null
     host.style.display = 'none'
     notice.hidden = true
@@ -307,7 +307,7 @@
     if (!allowed) return hide()
     media = candidate
     mediaControl = control
-    paintedImageAnchor = candidate.tagName === 'IMG' ? hit.anchor ?? null : null
+    mediaSurface = candidate.tagName === 'AUDIO' ? null : hit.anchor ?? null
     selectedUrl = candidateUrl
     const anchor = selectionAnchor()
     const audio = candidate.tagName === 'AUDIO'
@@ -323,10 +323,19 @@
   function selectionAnchor() {
     if (!media?.isConnected || (media.currentSrc || media.src) !== selectedUrl)
       return null
-    if (paintedImageAnchor) {
+    if (mediaSurface) {
       const { x, y } = lastPointer
+      if (media.tagName === 'VIDEO') {
+        const player = fallback.tiktokVideoSurface(
+          mediaSurface,
+          x,
+          y,
+          visibleAt
+        )
+        return player?.element === media ? mediaSurface : null
+      }
       const painted = fallback.paintedImage(media, x, y, visibleAt, host)
-      return painted?.anchor === paintedImageAnchor ? paintedImageAnchor : null
+      return painted?.anchor === mediaSurface ? mediaSurface : null
     }
     if (!mediaControl) return media
     const player = globalThis.__forgeMediaFallback.audioPlayer(mediaControl)
@@ -386,7 +395,7 @@
   function changedSelection() {
     media = null
     mediaControl = null
-    paintedImageAnchor = null
+    mediaSurface = null
     selectedUrl = null
     clearTimeout(selectionTimer)
     clearTimeout(idleTimer)
@@ -464,9 +473,8 @@
           : mediaKind === 'video'
           ? {
               videoCandidates:
-                globalThis.__forgeVideoCandidates?.videoCandidates(
-                  selected
-                ) || [],
+                globalThis.__forgeVideoCandidates?.videoCandidates(selected) ||
+                [],
             }
           : {}
       const result = await chrome.runtime.sendMessage({

@@ -92,6 +92,31 @@ test('anchors audio to the QQ Music bar and refuses a changed track', async () =
   f.ctx.__forgeHoverVideoCleanup()
 })
 
+test('anchors the right-click video action to the visible TikTok play surface', async () => {
+  const f = await fixture()
+  f.run(`
+    const player = new Element('div');
+    globalThis.overlay = new Element('div'); overlay.matches = selector => selector.includes('--DivMediaCardOverlay');
+    const video = new HTMLVideoElement('blob:https://www.tiktok.com/current');
+    Object.assign(video,{readyState:4,videoWidth:360,videoHeight:640}); video.style.opacity='0';
+    player.append(video,overlay); document.body.append(player);
+    globalThis.__forgeVideoCandidates.tiktokCardVideo = node => node===player ? {video} : null;
+  `)
+  try {
+    await f.ctx.listeners.contextmenu(f.ctx.eventFor(f.ctx.overlay))
+    assert.equal(f.ctx.created[0].style.display, 'block')
+    assert.equal(f.ctx.created[2].attrs['aria-label'], '发送视频到画布')
+    await f.ctx.created[2].listeners.click(f.ctx.clickFor(true))
+    const sent = f.ctx.sent.find(
+      (message) => message.kind === 'HOVER_MEDIA_SEND'
+    )
+    assert.equal(sent?.mediaKind, 'video')
+    assert.equal(sent?.url, 'blob:https://www.tiktok.com/current')
+  } finally {
+    f.ctx.__forgeHoverVideoCleanup()
+  }
+})
+
 test('reveals the entry for a playing body audio controlled by a compact player', async () => {
   const f = await fixture()
   f.run(`
@@ -151,7 +176,9 @@ test('anchors the right-click button to the sibling painting a loaded image and 
 
     f.ctx.paint.style.backgroundImage = `url("${f.ctx.image.currentSrc}")`
     await f.ctx.listeners.contextmenu(f.ctx.eventFor(f.ctx.image))
-    f.run(`document.elementsFromPoint = () => [created[0], image, paint, image.parentElement, document.body]`)
+    f.run(
+      `document.elementsFromPoint = () => [created[0], image, paint, image.parentElement, document.body]`
+    )
     await f.ctx.created[2].listeners.click(f.ctx.clickFor(true))
     const [send] = f.ctx.sent.filter((m) => m.kind === 'HOVER_MEDIA_SEND')
     assert.equal(send?.url, f.ctx.image.currentSrc)

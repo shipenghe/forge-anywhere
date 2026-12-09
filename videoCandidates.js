@@ -1,6 +1,7 @@
 // Only inspect sources explicitly attached to the video the user selected.
 ;(() => {
   const MAX_TIKTOK_PLAYBACK_URLS = 6
+  const TIKTOK_CARD_PLAYER = 'div[class*="--DivVideoPlayerContainer"]'
 
   function videoCandidates(video) {
     const result = []
@@ -54,25 +55,56 @@
     return null
   }
 
+  function isTikTokPage() {
+    return ['https://www.tiktok.com', 'https://tiktok.com'].includes(
+      globalThis.location?.origin
+    )
+  }
+
+  function tiktokPlayerId(wrapper) {
+    return /^xgwrapper-\d+-(\d{10,25})$/.exec(wrapper?.id)?.[1]
+  }
+
+  function tiktokCardVideo(container) {
+    if (
+      !isTikTokPage() ||
+      !container?.matches(TIKTOK_CARD_PLAYER) ||
+      !container.parentElement?.matches('section[id^="media-card-"]')
+    )
+      return null
+    const players = container.querySelectorAll('.tiktok-web-player')
+    if (players.length !== 1) return null
+    const wrapper = players[0]
+    const id = tiktokPlayerId(wrapper)
+    const videos = wrapper.querySelectorAll('video')
+    if (!id || videos.length !== 1 || !videos[0].isConnected) return null
+    return { video: videos[0], wrapper, id }
+  }
+
   function selectedTikTokVideo(selectedUrl) {
     if (
-      !['https://www.tiktok.com', 'https://tiktok.com'].includes(
-        location.origin
-      ) ||
+      !isTikTokPage() ||
       typeof selectedUrl !== 'string' ||
       (!selectedUrl.startsWith(`blob:${location.origin}/`) &&
         !tiktokCdnVideoUrl(selectedUrl))
     )
       return null
-    const id = /^\/@[^/]+\/video\/(\d{10,25})\/?$/.exec(location.pathname)?.[1]
-    if (!id) return null
+    const detailId = /^\/@[^/]+\/video\/(\d{10,25})\/?$/.exec(
+      location.pathname
+    )?.[1]
+    if (!detailId && !/^\/(?:foryou\/?)?$/.test(location.pathname)) return null
     let selected
     for (const video of document.querySelectorAll('video')) {
       if (!video.isConnected || (video.currentSrc || video.src) !== selectedUrl)
         continue
       const wrapper = video.closest('.tiktok-web-player')
-      const playerId = /^xgwrapper-\d+-(\d+)$/.exec(wrapper?.id)?.[1]
-      if (playerId !== id) continue
+      const id = tiktokPlayerId(wrapper)
+      if (!id || (detailId && id !== detailId)) continue
+      if (
+        !detailId &&
+        tiktokCardVideo(video.closest(TIKTOK_CARD_PLAYER))?.video !== video
+      )
+        continue
       if (selected || video.mediaKeys) return null
       selected = { video, wrapper, id }
     }
@@ -131,6 +163,7 @@
 
   globalThis.__forgeVideoCandidates = {
     videoCandidates,
+    tiktokCardVideo,
     selectedTikTokVideo,
     tiktokPlaybackUrls,
     tiktokCdnVideoUrl,

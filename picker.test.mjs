@@ -111,6 +111,34 @@ test('selects the image beneath a link overlay even when the image cannot receiv
   assert.equal(f.ctx.listeners.click, undefined)
 })
 
+test('selects the paused video on its TikTok play surface and keeps direct cover selection', async () => {
+  for (const target of ['overlay', 'cover']) {
+    const f = fixture()
+    f.run(`
+      const player = new Element('div');
+      globalThis.cover = new Element('img'); cover.url='https://img.example/cover.jpg';
+      globalThis.overlay = new Element('div'); overlay.matches = selector => selector.includes('--DivMediaCardOverlay');
+      const video = new HTMLVideoElement(); Object.assign(video,{readyState:4,videoWidth:36,videoHeight:64});
+      video.style.opacity='0'; video.rect={left:25,top:0,right:75,bottom:100,width:50,height:100};
+      player.append(cover,video,overlay); app.append(player);
+      hits=[overlay,video,cover,player];
+      globalThis.__forgeVideoCandidates.tiktokCardVideo = node => node===player ? {video} : null;
+    `)
+    await f.click(f.ctx[target])
+    assert.equal(f.ctx.sent.length, 1)
+    assert.equal(
+      f.ctx.sent[0].mediaKind,
+      target === 'overlay' ? 'video' : 'image'
+    )
+    assert.equal(
+      f.ctx.sent[0].url,
+      target === 'overlay'
+        ? 'https://video.example/test.mp4'
+        : 'https://img.example/cover.jpg'
+    )
+  }
+})
+
 test('refuses overlapping media instead of picking one', async () => {
   const f = fixture()
   f.run(`

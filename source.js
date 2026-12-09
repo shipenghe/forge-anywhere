@@ -84,10 +84,10 @@
   async function readTikTokVideo(message) {
     const candidates = globalThis.__forgeVideoCandidates
     const url = candidates?.tiktokCdnVideoUrl(message.playbackUrl)
-    const video =
+    const player =
       message.mediaKind === 'video' &&
-      candidates?.selectedTikTokVideo(message.url)?.video
-    if (!url || !video) throw new Error('无法读取所选视频')
+      candidates?.selectedTikTokVideo(message.url)
+    if (!url || !player) throw new Error('无法读取所选视频')
     const pathname = location.pathname
     const request = new AbortController()
     const deadline = setTimeout(() => request.abort(), 12_000)
@@ -105,9 +105,11 @@
       response,
       message.expectedDuration
     )
+    const current = candidates.selectedTikTokVideo(message.url)
     if (
       location.pathname !== pathname ||
-      candidates.selectedTikTokVideo(message.url)?.video !== video
+      current?.video !== player.video ||
+      current.id !== player.id
     )
       throw new Error('视频来源已变化，请重新启用采集')
     return blob
