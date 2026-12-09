@@ -150,6 +150,81 @@ test('TikTok reads only a complete verified file while the same video is selecte
   assert.deepEqual(f.sent, [])
 })
 
+test('TikTok follows only an authorized playback redirect and checks the complete file', async () => {
+  const id = '7721456380012345678'
+  const location = new URL(`https://www.tiktok.com/@example/video/${id}`)
+  const url = 'blob:https://www.tiktok.com/selected'
+  const playbackUrl = `${
+    location.origin
+  }/aweme/v1/play/?item_id=${id}&video_id=${'v1'.repeat(16)}`
+  const video = {
+    currentSrc: url,
+    duration: 254.8,
+    isConnected: true,
+    closest: () => ({ id: `xgwrapper-1-${id}` }),
+  }
+  const body = Buffer.from(
+    '0000000c667479706d703432000000086d6f6f76000000086d6f6f66',
+    'hex'
+  )
+  const cdnPath = `/${'ab'.repeat(16)}/0123abcd/video/tos/sample`
+  const redirectedUrl = `https://v16m-default.tiktokcdn-us.com${cdnPath}`
+  let responseUrl = redirectedUrl
+  let responseStatus = 200
+  let fetches = 0
+  let checked = 0
+  const f = fixture(
+    async (resource, options) => {
+      fetches++
+      assert.equal(resource, playbackUrl)
+      assert.equal(options.credentials, 'omit')
+      assert.equal(options.redirect, 'follow')
+      const response = new Response(body, {
+        status: responseStatus,
+        headers: { 'Content-Type': 'video/mp4' },
+      })
+      Object.defineProperty(response, 'url', { value: responseUrl })
+      return response
+    },
+    false,
+    { querySelectorAll: () => [video] },
+    {
+      location,
+      __forgeMseRemux: {
+        async matchesFragmentedVideoDuration(blob, expectedDuration) {
+          checked++
+          assert.equal(expectedDuration, video.duration)
+          assert.deepEqual(Buffer.from(await blob.arrayBuffer()), body)
+          return true
+        },
+      },
+    }
+  )
+
+  const request = { url, playbackUrl, expectedDuration: 15 }
+  assert.equal((await f.readTikTok(request)).ok, true)
+  assert.equal(checked, 1)
+  assert.deepEqual(
+    f.sent.map(({ kind }) => kind),
+    ['BLOB_META', 'BLOB_CHUNK', 'BLOB_END']
+  )
+  f.sent.length = 0
+
+  responseStatus = 206
+  assert.equal((await f.readTikTok(request)).ok, false)
+  responseStatus = 200
+  responseUrl = `https://example.org${cdnPath}`
+  assert.equal((await f.readTikTok(request)).ok, false)
+  const wrongItem = playbackUrl.replace(id, '7721456380012345679')
+  assert.equal(
+    (await f.readTikTok({ ...request, playbackUrl: wrongItem })).ok,
+    false
+  )
+  assert.equal(checked, 1)
+  assert.equal(fetches, 3)
+  assert.deepEqual(f.sent, [])
+})
+
 test('reads same-origin cached audio without a network request and leaves misses to the importer', async () => {
   const origin = 'https://example.com'
   const url = origin + '/audio.wav'

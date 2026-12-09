@@ -61,6 +61,10 @@ const itemId = '7692356896052825365'
 const blobUrl = 'blob:https://www.tiktok.com/selected'
 const tiktokVideoUrl = 'https://v16-webapp-prime.us.tiktok.com/video/tos/sample'
 const activeVideoUrl = `${tiktokVideoUrl}-active`
+const playbackUrl =
+  `https://www.tiktok.com/aweme/v1/play/?video_id=${'v1'.repeat(16)}` +
+  `&item_id=${itemId}&quality=540p`
+const playbackCdnPath = `/${'ab'.repeat(16)}/0123abcd/video/tos/sample`
 
 function tiktokPlayer({
   wrapperId = itemId,
@@ -228,6 +232,64 @@ test('keeps the active TikTok rendition and its declared mirrors in playback ord
     reserve,
     tiktokVideoUrl,
   ])
+})
+
+test('retains the official TikTok playback route after the player drops it from its configured list', () => {
+  const direct = Array.from({ length: 4 }, (_, i) => `${activeVideoUrl}-${i}`)
+  const configured = [...direct, playbackUrl]
+  const urls = (configured, declared) =>
+    Array.from(
+      tiktokFixture({
+        declaredUrl: playbackUrl,
+        active: {
+          urls: configured.map((url) => ({ url })),
+          extra: { id: itemId, format: 'MP4', url: declared },
+        },
+      }).tiktokPlaybackUrls(blobUrl)
+    )
+  assert.deepEqual(urls(configured, configured), configured)
+  assert.deepEqual(urls(direct, configured), configured)
+  assert.deepEqual(urls(configured, direct), direct)
+  assert.deepEqual(urls([`${activeVideoUrl}-unmatched`], configured), [])
+  const wrongItem = playbackUrl.replace(itemId, '7751938122345678901')
+  assert.deepEqual(urls([wrongItem], [wrongItem]), [])
+})
+
+test('accepts only a work-bound playback request and a recognized final CDN path', () => {
+  const { tiktokPlaybackRequestUrl, tiktokPlaybackResponseUrl } =
+    tiktokFixture()
+  assert.equal(tiktokPlaybackRequestUrl(playbackUrl, itemId).href, playbackUrl)
+  assert.equal(tiktokPlaybackRequestUrl(playbackUrl).href, playbackUrl)
+  for (const invalid of [
+    playbackUrl.replace('www.tiktok.com', 'www.tiktok.com.example.org'),
+    playbackUrl.replace('/aweme/v1/play/', '/other/'),
+    playbackUrl.replace('/aweme/v1/play/', '/aweme/v1/play/extra'),
+    `${playbackUrl}&item_id=${itemId}`,
+    `${playbackUrl}&video_id=${'a'.repeat(32)}`,
+    playbackUrl.replace(itemId, '7751938122345678901'),
+    playbackUrl.replace('v1'.repeat(16), 'bad%2Fid'),
+  ])
+    assert.equal(tiktokPlaybackRequestUrl(invalid, itemId), null)
+
+  for (const host of [
+    'v16m-default.tiktokcdn-us.com',
+    'v19m-default.tiktokcdn.com',
+  ]) {
+    const url = `https://${host}${playbackCdnPath}`
+    assert.equal(tiktokPlaybackResponseUrl(url).href, url)
+    assert.equal(tiktokPlaybackRequestUrl(url), null)
+  }
+  assert.equal(tiktokPlaybackResponseUrl(tiktokVideoUrl).href, tiktokVideoUrl)
+  for (const invalid of [
+    playbackUrl,
+    `https://v16m-default.tiktokcdn-us.com.example.org${playbackCdnPath}`,
+    `https://login.tiktokcdn-us.com${playbackCdnPath}`,
+    `https://v16m-default.tiktokcdn-us.com${playbackCdnPath.replace(
+      '/video/',
+      '/image/'
+    )}`,
+  ])
+    assert.equal(tiktokPlaybackResponseUrl(invalid), null)
 })
 
 test('does not admit declared TikTok mirrors without a matching active source', () => {

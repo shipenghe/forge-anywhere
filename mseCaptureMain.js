@@ -46,6 +46,8 @@
   const MAX_PARTS = 4096
   const MAX_SOURCES = 16
   const MAX_SOURCE_URLS = 64
+  const pendingSegmentsMessage =
+    '尚未获取到足够片段，请继续播放或拖动进度条后重试'
   // Some MSE players append a complete moov without a file-type box. This
   // generic brand wraps that unchanged movie metadata for the MP4 parser.
   const defaultFileType = Uint8Array.of(
@@ -341,7 +343,7 @@
       a.appendWindowEnd === b.appendWindowEnd
     )
   }
-  function checkTracks(source, tracks) {
+  function checkTracks(source, tracks, starting = false) {
     if (unsupportedSources.has(source) || tracks.length > 2)
       throw new Error('视频媒体轨道数量过多，暂不支持采集')
     if (tracks.some((track) => track.failure === 'format-change'))
@@ -352,7 +354,7 @@
       tracks.some((track) => !/^(audio|video)\/mp4(?:\s*;|$)/i.test(track.mime))
     )
       throw new Error('视频使用了暂不支持的媒体格式')
-    if (!selected && tracks.some((track) => !captureTiming(track.buffer)))
+    if (starting && tracks.some((track) => !captureTiming(track.buffer)))
       throw new Error('视频使用了暂不支持的播放时间配置')
   }
   URL.createObjectURL = function (object) {
@@ -519,36 +521,40 @@
       (video) => (video.currentSrc || video.src) === url
     )
     if (videos.length !== 1) throw new Error('无法唯一确定视频，请重新选择')
+    const video = videos[0]
+    const source = sourceByUrl.get(url)
     if (selected) {
-      if (
-        !frozenParts &&
-        !failure &&
+      const same =
         selected.url === url &&
-        selected.video === videos[0] &&
-        sourceByUrl.get(url) === selected.source
-      ) {
+        selected.video === video &&
+        selected.source === source
+      if (same && automatic && selected.waitingForSegments && !frozenParts)
+        return { tracks: (streams.get(source) || []).length }
+      if (same && !frozenParts && !failure) {
         const tracks = streams.get(selected.source) || []
         checkTracks(selected.source, tracks)
         return { tracks: tracks.length }
       }
-      throw new Error('已有正在采集的视频，请先停止')
+      if (same || !automatic || frozenParts || !selected.waitingForSegments)
+        throw new Error('已有正在采集的视频，请先停止')
     }
-    const source = sourceByUrl.get(url)
     if (!source)
       throw new Error('无法关联该视频的播放器，可能使用不支持的播放方式')
     const tracks = streams.get(source)
     if (!tracks?.length)
       throw new Error('播放器尚未加载媒体轨道，请先播放视频后重试')
-    checkTracks(source, tracks)
+    checkTracks(source, tracks, true)
     if (tracks.some((track) => !track.init.has('moov') || track.staleInit))
       throw new Error('缺少视频初始化数据，请重新启用采集并刷新页面')
+    // Only a verified replacement may discard an unfrozen automatic capture.
+    if (selected) release()
     const candidate = updateProvisional()
     const useProvisional =
       candidate?.source === source &&
-      candidate.video === videos[0] &&
+      candidate.video === video &&
       candidate.url === url
     if (!useProvisional) clearProvisional()
-    selected = { source, video: videos[0], url }
+    selected = { source, video, url, waitingForSegments: false }
     provisional = null
     failure = ''
     if (!useProvisional) {
@@ -585,13 +591,13 @@
       const box = chunks[index]
       const kind = type(box)
       if (kind === 'moof') {
-        if (pending >= 0) return null
+        if (pending >= 0) throw new Error('视频片段不连续，请重新采集')
         pending = index
       } else if (kind === 'mdat') {
-        if (pending < 0) return null
+        if (pending < 0) throw new Error('视频片段不连续，请重新采集')
         const header =
           new DataView(box.buffer, box.byteOffset).getUint32(0) === 1 ? 16 : 8
-        if (box.length <= header) return null
+        if (box.length <= header) throw new Error('视频片段数据不完整')
         pending = -1
         complete = true
       }
@@ -602,6 +608,7 @@
   }
   function snapshot() {
     if (!selected) throw new Error('请先选择要采集的视频')
+    selected.waitingForSegments = false
     if (!belongsToSelected({ source: selected.source }) || failure)
       throw new Error(failure || '视频来源已变化')
     const tracks = streams.get(selected.source) || []
@@ -609,8 +616,12 @@
     if (tracks.some((track) => !track.init.has('moov') || track.staleInit))
       throw new Error('缺少视频初始化数据，请重新启用采集并刷新页面')
     const media = tracks.map((track) => wholeFragments(track.chunks))
-    if (media.some((chunks) => !chunks))
-      throw new Error('尚未获取到足够片段，请继续播放或拖动进度条后重试')
+    if (media.some((chunks) => !chunks)) {
+      selected.waitingForSegments = true
+      throw Object.assign(new Error(pendingSegmentsMessage), {
+        code: 'MSE_SEGMENTS_PENDING',
+      })
+    }
     const parts = tracks.map((track, index) => [
       track.init.get('ftyp') || defaultFileType,
       track.init.get('moov'),
@@ -755,6 +766,9 @@
           id,
           ok: false,
           error: error?.message || '视频采集失败',
+          ...(kind === 'SNAPSHOT' && error?.code === 'MSE_SEGMENTS_PENDING'
+            ? { code: 'MSE_SEGMENTS_PENDING' }
+            : {}),
         },
         '*'
       )

@@ -668,6 +668,7 @@ async function tryTikTokVideo(selection, t, expectedDuration) {
   )
     return false
   const target = { tabId: selection.tabId, documentIds: [selection.documentId] }
+  let readingTimer
   try {
     await chrome.scripting.executeScript({
       target,
@@ -688,7 +689,7 @@ async function tryTikTokVideo(selection, t, expectedDuration) {
       0,
       candidates.MAX_TIKTOK_PLAYBACK_URLS
     )) {
-      const url = candidates.tiktokCdnVideoUrl(raw)
+      const url = candidates.tiktokPlaybackRequestUrl(raw)
       if (url) urls.set(url.href, url)
     }
     if (!urls.size) return false
@@ -696,8 +697,13 @@ async function tryTikTokVideo(selection, t, expectedDuration) {
     // request can be refused even when the selected player can read the file.
     await chrome.scripting.executeScript({
       target,
-      files: ['videoCandidates.js', 'mediaFile.js'],
+      files: ['videoCandidates.js', 'mediaFile.js', 'mseRemux.bundle.js'],
     })
+    // The page validates the complete file before starting the transfer. Keep
+    // its in-memory transfer active while a slow download is still being read.
+    readingTimer = setInterval(() => {
+      void chrome.runtime.getPlatformInfo().catch(() => {})
+    }, 20_000)
     for (const url of urls.values()) {
       if (
         !(await chrome.permissions.contains({ origins: [`${url.origin}/*`] }))
@@ -720,10 +726,12 @@ async function tryTikTokVideo(selection, t, expectedDuration) {
     }
   } catch (error) {
     if (t.begun) throw error
+  } finally {
+    clearInterval(readingTimer)
   }
   return false
 }
-async function alternateVideo(selection) {
+async function alternateVideo(selection, expectedDuration) {
   let missingPermission = false
   for (const raw of normalizeVideoCandidates(
     selection.videoCandidates,
@@ -737,7 +745,7 @@ async function alternateVideo(selection) {
     }
     try {
       const response = await fetchSelectedMedia(url, selection)
-      return await checkedVideoResponse(response)
+      return await checkedVideoResponse(response, expectedDuration)
     } catch {
       // Try the next source only before a transfer is started.
     }
@@ -781,7 +789,10 @@ async function captureRequest(capture, kind, extra = {}) {
       !/https?:\/\/|\btoken\b/i.test(response.error)
         ? response.error
         : '分段采集失败'
-    throw new Error(error)
+    const failure = new Error(error)
+    if (kind === 'MSE_SNAPSHOT' && response?.code === 'MSE_SEGMENTS_PENDING')
+      failure.code = response.code
+    throw failure
   }
   return response.value
 }
@@ -944,6 +955,7 @@ async function tryPageMedia(selection, t) {
 }
 async function runImport(contextSelection, existingTransfer) {
   const t = existingTransfer || lockTransfer()
+  let waitingForSegments = false
   try {
     let selection = contextSelection || (await state()).selection
     if (!selection) throw new Error('请先在网页选择素材')
@@ -1005,7 +1017,7 @@ async function runImport(contextSelection, existingTransfer) {
         let blob
         let completeError
         try {
-          blob = await alternateVideo(selection)
+          blob = await alternateVideo(selection, metadata.sourceDuration)
         } catch (error) {
           completeError = error
         }
@@ -1027,8 +1039,8 @@ async function runImport(contextSelection, existingTransfer) {
               throw new Error('未捕获视频片段，请刷新网页后重试')
             throw completeError
           }
-          t.autoCapture = capture
           await captureRequest(capture, 'MSE_SELECT', { url: selection.url })
+          t.autoCapture = capture
           selection = {
             ...selection,
             mse: true,
@@ -1093,7 +1105,7 @@ async function runImport(contextSelection, existingTransfer) {
         if (selection.mediaKind !== 'video') throw error
         if (!(await tryTikTokVideo(selection, t, metadata.sourceDuration))) {
           if (!selection.videoCandidates?.length) throw error
-          blob = await alternateVideo(selection)
+          blob = await alternateVideo(selection, metadata.sourceDuration)
         }
       }
       if (selection.mediaKind === 'image')
@@ -1153,6 +1165,7 @@ async function runImport(contextSelection, existingTransfer) {
       }`,
     }
   } catch (error) {
+    waitingForSegments = error?.code === 'MSE_SEGMENTS_PENDING'
     if (t.selection?.mediaId)
       await updateActivity(t.selection.mediaId, {
         status: 'failed',
@@ -1169,7 +1182,7 @@ async function runImport(contextSelection, existingTransfer) {
     }
     throw error
   } finally {
-    if (t.autoCapture)
+    if (t.autoCapture && !waitingForSegments)
       await captureRequest(t.autoCapture, 'MSE_RELEASE').catch(() => {})
     if (transfer === t) transfer = null
   }

@@ -647,9 +647,115 @@ test('does not freeze until a full moof/mdat pair is available', () => {
   run(
     `globalThis.a = new MediaSource(); globalThis.url = URL.createObjectURL(a); globalThis.track = a.addSourceBuffer('video/mp4'); track.appendBuffer(concat(box('ftyp'),box('moov'))); videos.push({currentSrc:url}); __forgeMseCapture.select(url); track.appendBuffer(box('moof'))`
   )
-  assert.throws(() => run('__forgeMseCapture.snapshot()'), /尚未获取/)
+  assert.throws(() => run('__forgeMseCapture.snapshot()'), {
+    message: '尚未获取到足够片段，请继续播放或拖动进度条后重试',
+    code: 'MSE_SEGMENTS_PENDING',
+  })
+  const reply = run(`(() => {
+    let reply
+    const postMessage = window.postMessage
+    window.postMessage = (message) => { reply = message }
+    try {
+      listeners.get('message')({
+        source: window,
+        data: { __forgeMse: 'request', id: 'snapshot', kind: 'SNAPSHOT' }
+      })
+      return reply
+    } finally {
+      window.postMessage = postMessage
+    }
+  })()`)
+  assert.equal(reply.ok, false)
+  assert.equal(reply.code, 'MSE_SEGMENTS_PENDING')
   run("track.appendBuffer(box('mdat'))")
   assert.equal(run('__forgeMseCapture.snapshot().tracks.length'), 1)
+})
+
+test('keeps a pending automatic capture while another track catches up', () => {
+  const run = setup({ automatic: true })
+  run(`
+    const source = new MediaSource()
+    const url = URL.createObjectURL(source)
+    const video = source.addSourceBuffer('video/mp4')
+    const audio = source.addSourceBuffer('audio/mp4')
+    videos.push(visible(url))
+    video.appendBuffer(concat(box('moov'), box('moof'), box('mdat', [22])))
+    audio.appendBuffer(box('moov'))
+    __forgeMseCapture.select(url)
+  `)
+  assert.throws(() => run('__forgeMseCapture.snapshot()'), {
+    code: 'MSE_SEGMENTS_PENDING',
+  })
+  run(`
+    audio.appendBuffer(concat(box('moof'), box('mdat', [33])))
+    __forgeMseCapture.select(url)
+  `)
+  assert.equal(run('__forgeMseCapture.snapshot().tracks.length'), 2)
+  assert.equal(run('__forgeMseCapture.read(0, 3, 0, 9).at(-1)'), 22)
+  assert.equal(run('__forgeMseCapture.read(1, 3, 0, 9).at(-1)'), 33)
+})
+
+test('does not discard an automatic capture for an invalid replacement', () => {
+  const run = setup({ automatic: true })
+  run(`
+    const source = new MediaSource()
+    const url = URL.createObjectURL(source)
+    const video = source.addSourceBuffer('video/mp4')
+    const other = new MediaSource()
+    const otherUrl = URL.createObjectURL(other)
+    const replacement = other.addSourceBuffer('video/mp4')
+    videos.push(visible(url))
+    video.appendBuffer(concat(box('moov'), box('moof')))
+    __forgeMseCapture.select(url)
+    videos.push(visible(otherUrl))
+  `)
+  assert.throws(() => run('__forgeMseCapture.snapshot()'), {
+    code: 'MSE_SEGMENTS_PENDING',
+  })
+  assert.throws(() => run('__forgeMseCapture.select(otherUrl)'), /初始化/)
+  run(`
+    replacement.appendBuffer(box('moov'))
+    replacement.mode = 'sequence'
+  `)
+  assert.throws(() => run('__forgeMseCapture.select(otherUrl)'), /播放时间配置/)
+  run(`
+    video.appendBuffer(box('mdat', [22]))
+    __forgeMseCapture.select(url)
+  `)
+  assert.equal(run('__forgeMseCapture.snapshot().tracks.length'), 1)
+  assert.equal(run('__forgeMseCapture.read(0, 3, 0, 9).at(-1)'), 22)
+})
+
+test('switches an unfrozen automatic capture to a verified different player', () => {
+  const run = setup({ automatic: true })
+  run(`
+    const source = new MediaSource()
+    const url = URL.createObjectURL(source)
+    const video = source.addSourceBuffer('video/mp4')
+    const other = new MediaSource()
+    const otherUrl = URL.createObjectURL(other)
+    const replacement = other.addSourceBuffer('video/mp4')
+    videos.push(visible(url))
+    video.appendBuffer(concat(box('moov'), box('moof')))
+    __forgeMseCapture.select(url)
+    videos.push(visible(otherUrl))
+    replacement.appendBuffer(box('moov'))
+  `)
+  assert.throws(() => run('__forgeMseCapture.select(otherUrl)'), /已有正在采集/)
+  assert.throws(() => run('__forgeMseCapture.snapshot()'), {
+    code: 'MSE_SEGMENTS_PENDING',
+  })
+  run(`
+    __forgeMseCapture.select(otherUrl)
+    video.appendBuffer(box('mdat', [22]))
+  `)
+  assert.throws(() => run('__forgeMseCapture.snapshot()'), {
+    code: 'MSE_SEGMENTS_PENDING',
+  })
+  run("replacement.appendBuffer(concat(box('moof'), box('mdat', [33])))")
+  assert.equal(run('__forgeMseCapture.snapshot().tracks.length'), 1)
+  assert.equal(run('__forgeMseCapture.read(0, 3, 0, 9).at(-1)'), 33)
+  assert.throws(() => run('__forgeMseCapture.select(url)'), /已有正在采集/)
 })
 
 test('freezes only complete fragment pairs when capture starts or ends between boxes', () => {
@@ -680,5 +786,12 @@ test('does not join captured media across an unpaired internal fragment header',
     videos.push({currentSrc:url}); __forgeMseCapture.select(url);
     track.appendBuffer(concat(box('moof'), box('mdat'), box('moof'), box('moof'), box('mdat')));
   `)
-  assert.throws(() => run('__forgeMseCapture.snapshot()'), /尚未获取/)
+  assert.throws(
+    () => run('__forgeMseCapture.snapshot()'),
+    (error) => {
+      assert.match(error.message, /视频片段不连续/)
+      assert.equal(error.code, undefined)
+      return true
+    }
+  )
 })

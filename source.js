@@ -83,28 +83,51 @@
   }
   async function readTikTokVideo(message) {
     const candidates = globalThis.__forgeVideoCandidates
-    const url = candidates?.tiktokCdnVideoUrl(message.playbackUrl)
     const player =
       message.mediaKind === 'video' &&
       candidates?.selectedTikTokVideo(message.url)
+    const url = candidates?.tiktokPlaybackRequestUrl(
+      message.playbackUrl,
+      player?.id
+    )
     if (!url || !player) throw new Error('无法读取所选视频')
+    const followsPlaybackRedirect = !candidates.tiktokCdnVideoUrl(url.href)
+    if (followsPlaybackRedirect && url.origin !== location.origin)
+      throw new Error('无法读取所选视频')
     const pathname = location.pathname
+    const duration = player.video.duration
     const request = new AbortController()
     const deadline = setTimeout(() => request.abort(), 12_000)
     let response
     try {
       response = await fetch(url.href, {
         credentials: 'omit',
-        redirect: 'error',
+        redirect: followsPlaybackRedirect ? 'follow' : 'error',
         signal: request.signal,
       })
     } finally {
       clearTimeout(deadline)
     }
-    const blob = await globalThis.__forgeMediaFile.checkedVideoResponse(
-      response,
-      message.expectedDuration
-    )
+    if (
+      followsPlaybackRedirect &&
+      !candidates.tiktokPlaybackResponseUrl(response.url)
+    ) {
+      void response.body?.cancel().catch(() => {})
+      throw new Error('无法读取所选视频')
+    }
+    let blob
+    const bodyDeadline = setTimeout(() => request.abort(), 180_000)
+    try {
+      blob = await globalThis.__forgeMediaFile.checkedVideoResponse(
+        response,
+        Number.isFinite(duration) && duration > 0
+          ? duration
+          : message.expectedDuration
+      )
+    } finally {
+      clearTimeout(bodyDeadline)
+      request.abort()
+    }
     const current = candidates.selectedTikTokVideo(message.url)
     if (
       location.pathname !== pathname ||

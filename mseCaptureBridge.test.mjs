@@ -12,6 +12,8 @@ function setup({
   badMetadata = false,
   badTiming = false,
   selectError = null,
+  snapshotError = null,
+  errorCode = null,
   automatic = false,
   hasMedia = true,
 } = {}) {
@@ -46,10 +48,11 @@ function setup({
             }}],size:27}`
       }
       if (data.kind === 'READ') value = new Uint8Array(Math.min(data.length,9-data.offset)).fill(7)
-      const error = data.kind === 'SELECT' ? ${JSON.stringify(
-        selectError
-      )} : null
-      for (const cb of callbacks) cb({source:window,data:{__forgeMse:'response',id:data.id,ok:!error,value,error}})
+      const error = data.kind === 'SELECT'
+        ? ${JSON.stringify(selectError)}
+        : data.kind === 'SNAPSHOT' ? ${JSON.stringify(snapshotError)} : null
+      const code = ${JSON.stringify(errorCode)}
+      for (const cb of callbacks) cb({source:window,data:{__forgeMse:'response',id:data.id,ok:!error,value,error,code}})
     })
   `,
     Object.assign(context, { queueMicrotask })
@@ -164,5 +167,39 @@ test('preserves actionable player association and initialization errors', async 
     const result = await send({ kind: 'MSE_SELECT', url: 'blob:one' })
     assert.equal(result.ok, false)
     assert.equal(result.error, error)
+  }
+})
+
+test('passes the retryable capture code only for the known snapshot failure', async () => {
+  const waiting = '尚未获取到足够片段，请继续播放或拖动进度条后重试'
+  const code = 'MSE_SEGMENTS_PENDING'
+  const send = setup({ snapshotError: waiting, errorCode: code })
+  await send({ kind: 'MSE_STATUS' })
+  await send({ kind: 'MSE_SELECT', url: 'blob:one' })
+  const result = await send({ kind: 'MSE_SNAPSHOT' })
+  assert.equal(result.ok, false)
+  assert.equal(result.error, waiting)
+  assert.equal(result.code, code)
+
+  for (const [kind, options, expectedError] of [
+    ['MSE_SELECT', { selectError: waiting, errorCode: code }, waiting],
+    ['MSE_SNAPSHOT', { snapshotError: waiting, errorCode: 'UNKNOWN' }, waiting],
+    [
+      'MSE_SNAPSHOT',
+      { snapshotError: '视频片段不连续，请重新采集', errorCode: code },
+      '视频片段不连续，请重新采集',
+    ],
+    [
+      'MSE_SNAPSHOT',
+      { snapshotError: 'unrecognized input', errorCode: code },
+      '视频采集失败，请重新启用并刷新页面',
+    ],
+  ]) {
+    const send = setup(options)
+    await send({ kind: 'MSE_STATUS' })
+    const result = await send({ kind, url: 'blob:one' })
+    assert.equal(result.ok, false)
+    assert.equal(result.error, expectedError)
+    assert.equal(result.code, undefined)
   }
 })

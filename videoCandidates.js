@@ -38,20 +38,65 @@
     }
     return result
   }
-  function tiktokCdnVideoUrl(raw) {
+  function httpsUrl(raw) {
     if (typeof raw !== 'string' || raw.length > 4096) return null
     try {
       const url = new URL(raw)
       if (
         url.protocol === 'https:' &&
-        /^v\d+-webapp-prime\.[a-z]{2}\.tiktok\.com$/.test(url.hostname) &&
-        url.pathname.startsWith('/video/tos/') &&
         !url.port &&
         !url.username &&
         !url.password
       )
         return url
     } catch {}
+    return null
+  }
+
+  function isPrimeVideoUrl(url) {
+    return (
+      /^v\d+-webapp-prime\.[a-z]{2}\.tiktok\.com$/.test(url?.hostname) &&
+      url.pathname.startsWith('/video/tos/')
+    )
+  }
+
+  function tiktokCdnVideoUrl(raw) {
+    const url = httpsUrl(raw)
+    return isPrimeVideoUrl(url) ? url : null
+  }
+
+  function tiktokPlaybackRequestUrl(raw, expectedItemId) {
+    const url = httpsUrl(raw)
+    if (isPrimeVideoUrl(url)) return url
+    if (
+      !url ||
+      url.hostname !== 'www.tiktok.com' ||
+      url.pathname !== '/aweme/v1/play/' ||
+      url.hash
+    )
+      return null
+    const [itemId, ...otherItemIds] = url.searchParams.getAll('item_id')
+    const [videoId, ...otherVideoIds] = url.searchParams.getAll('video_id')
+    if (
+      otherItemIds.length ||
+      otherVideoIds.length ||
+      !/^\d{10,25}$/.test(itemId) ||
+      !/^[a-zA-Z0-9_-]{16,64}$/.test(videoId) ||
+      (expectedItemId !== undefined && itemId !== expectedItemId)
+    )
+      return null
+    return url
+  }
+
+  function tiktokPlaybackResponseUrl(raw) {
+    const url = httpsUrl(raw)
+    if (isPrimeVideoUrl(url)) return url
+    if (
+      url &&
+      /^v\d+m-default\.tiktokcdn(?:-us)?\.com$/.test(url.hostname) &&
+      /^\/[a-f\d]{32}\/[a-f\d]{8}\/video\/tos\/.+/i.test(url.pathname)
+    )
+      return url
     return null
   }
 
@@ -121,15 +166,22 @@
     )
       return []
     const mirrors = new Set(
-      rendition.url.slice(0, 12).filter(tiktokCdnVideoUrl)
+      rendition.url
+        .slice(0, 12)
+        .filter((url) => tiktokPlaybackRequestUrl(url, id))
     )
     const configured = source.urls
       .slice(0, 12)
       .map((entry) => entry?.url)
       .filter((url) => mirrors.has(url))
-    return configured.length
-      ? [...new Set([...configured, ...mirrors])].slice(0, 4)
-      : []
+    if (!configured.length) return []
+    const directMirrors = [...mirrors].filter(tiktokCdnVideoUrl)
+    const urls = [...new Set([...configured, ...directMirrors])].slice(0, 4)
+    const playback = [...mirrors].find((url) => !tiktokCdnVideoUrl(url))
+    // A matched configured source establishes the active rendition. The player
+    // can drop its fallback route from that list after cycling through it.
+    if (playback && !urls.includes(playback)) urls.push(playback)
+    return urls
   }
 
   // TikTok can keep a default URL in the React props after it switches to a
@@ -157,7 +209,7 @@
       if (activeUrls.length && declaredUrl) break
     }
     return [...new Set([...activeUrls, declaredUrl, selectedUrl])]
-      .filter(tiktokCdnVideoUrl)
+      .filter((url) => tiktokPlaybackRequestUrl(url, id))
       .slice(0, MAX_TIKTOK_PLAYBACK_URLS)
   }
 
@@ -167,6 +219,8 @@
     selectedTikTokVideo,
     tiktokPlaybackUrls,
     tiktokCdnVideoUrl,
+    tiktokPlaybackRequestUrl,
+    tiktokPlaybackResponseUrl,
     MAX_TIKTOK_PLAYBACK_URLS,
   }
 })()

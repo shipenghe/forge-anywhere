@@ -68,10 +68,14 @@ function fixture(mime = 'image/png', controller, playback, imageApis = {}) {
   let endResponseFailure = null
   let documentId = 'document-a'
   let mseClipAudio = null
+  let snapshotFailure = null
   const chrome = {
     runtime: {
       id: 'test-id',
       getManifest: () => ({ version: '1.0.11' }),
+      async getPlatformInfo() {
+        return { os: 'mac' }
+      },
       getURL: (path) => `chrome-extension://test-id/${path}`,
       onMessage: {
         addListener(fn) {
@@ -223,7 +227,8 @@ function fixture(mime = 'image/png', controller, playback, imageApis = {}) {
               value: message.kind === 'MSE_SELECT' ? { tracks: 1 } : null,
             }
           }
-          if (message.kind === 'MSE_SNAPSHOT')
+          if (message.kind === 'MSE_SNAPSHOT') {
+            if (snapshotFailure) return snapshotFailure
             return {
               ok: true,
               value: {
@@ -239,6 +244,7 @@ function fixture(mime = 'image/png', controller, playback, imageApis = {}) {
                 ],
               },
             }
+          }
           if (message.kind === 'MSE_READ')
             return {
               ok: true,
@@ -419,6 +425,8 @@ function fixture(mime = 'image/png', controller, playback, imageApis = {}) {
       crypto: webcrypto,
       setTimeout,
       clearTimeout,
+      setInterval,
+      clearInterval,
       btoa: (value) => Buffer.from(value, 'binary').toString('base64'),
       atob: (value) => Buffer.from(value, 'base64').toString('binary'),
       fetch: async (url) => {
@@ -489,6 +497,9 @@ function fixture(mime = 'image/png', controller, playback, imageApis = {}) {
     },
     setBlobFailure: (value) => {
       blobFailure = value
+    },
+    setSnapshotFailure: (value) => {
+      snapshotFailure = value
     },
     setTiktokSource: (value) => {
       tiktokSource = value
@@ -1473,11 +1484,62 @@ test('unreadable video uses the matching automatic capture and releases it', asy
   assert.equal(f.storage.lastDelivery.mediaKind, 'video')
 })
 
+test('keeps automatic capture across a pending snapshot and releases it after delivery', async () => {
+  const capture = {
+    phase: 'active',
+    auto: true,
+    tabId: 2,
+    documentId: 'auto-document',
+  }
+  const f = fixture('video/mp4', {
+    async recover() {},
+    async autoEnabled() {
+      return true
+    },
+    async getAutoCapture() {
+      return capture
+    },
+  })
+  f.setMseClipAudio(true)
+  f.setBlobFailure({ ok: false, code: 'VIDEO_BLOB_UNAVAILABLE' })
+  const pending = {
+    ok: false,
+    error: '尚未获取到足够片段，请继续播放或拖动进度条后重试',
+    code: 'MSE_SEGMENTS_PENDING',
+  }
+  f.setSnapshotFailure(pending)
+  await f.send({ kind: 'SET_TARGET', tabId: 1 })
+  f.storage.selection = {
+    tabId: 2,
+    frameId: 0,
+    documentId: capture.documentId,
+    mediaKind: 'video',
+    url: 'blob:https://example.com/selected',
+  }
+  assert.equal((await f.send({ kind: 'IMPORT' })).error, pending.error)
+  assert.deepEqual(
+    f.captureCalls.map(({ kind }) => kind),
+    ['MSE_SELECT']
+  )
+  assert.equal(
+    f.calls.some(({ type }) => type === 'BEGIN'),
+    false
+  )
+
+  f.setSnapshotFailure(null)
+  assert.equal((await f.send({ kind: 'IMPORT' })).ok, true)
+  assert.deepEqual(
+    f.captureCalls.map(({ kind }) => kind),
+    ['MSE_SELECT', 'MSE_SELECT', 'MSE_RELEASE']
+  )
+})
+
 test('a TikTok blob can send the complete MP4 through hover and context menu', async () => {
   const url = 'blob:https://www.tiktok.com/selected'
   const result = 'https://v16-webapp-prime.us.tiktok.com/video/tos/selected'
   const alternate = `${result}-alternate`
-  const mirror = 'https://v19-webapp-prime.us.tiktok.com/video/tos/selected'
+  const playback =
+    'https://www.tiktok.com/aweme/v1/play/?item_id=7706846067882462486&video_id=selected_video_file'
   for (const entryPoint of ['hover', 'context']) {
     const f = fixture('video/mp4')
     f.grantExisting()
@@ -1486,11 +1548,11 @@ test('a TikTok blob can send the complete MP4 through hover and context menu', a
     f.setTiktokSource({
       frameId: 0,
       documentId: 'tiktok-document',
-      result: [result, result, alternate, mirror],
+      result: [result, result, alternate, playback],
     })
     if (entryPoint === 'context')
       f.setResponse((source) =>
-        source === mirror ? null : new Response(null, { status: 403 })
+        source === playback ? null : new Response(null, { status: 403 })
       )
     await f.send({ kind: 'SET_TARGET', tabId: 1 })
     if (entryPoint === 'hover') {
@@ -1518,10 +1580,17 @@ test('a TikTok blob can send the complete MP4 through hover and context menu', a
     assert.equal(probe.target.tabId, 2)
     assert.deepEqual(Array.from(probe.target.documentIds), ['tiktok-document'])
     assert.deepEqual(Array.from(probe.args), [url])
+    assert.ok(
+      f.scriptCalls.some(
+        (call) =>
+          call.files?.includes('mseRemux.bundle.js') &&
+          call.target.documentIds?.[0] === 'tiktok-document'
+      )
+    )
     assert.deepEqual(f.fetchUrls, [])
     assert.deepEqual(
       f.pageVideoReads.map(({ message }) => message.playbackUrl),
-      entryPoint === 'hover' ? [result] : [result, alternate, mirror]
+      entryPoint === 'hover' ? [result] : [result, alternate, playback]
     )
     assert.equal(f.pageVideoReads[0].options.documentId, 'tiktok-document')
     assert.equal(f.pageVideoReads[0].message.url, url)

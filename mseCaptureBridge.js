@@ -11,6 +11,8 @@
   let authorizedNonce = null
   let authorizedAuto = false
   let authorization = null
+  const pendingSegmentsMessage =
+    '尚未获取到足够片段，请继续播放或拖动进度条后重试'
   const allowedErrors = new Set([
     '已有正在采集的视频，请先停止',
     '该视频不是受支持的分段视频',
@@ -27,7 +29,9 @@
     '视频使用了暂不支持的播放时间配置',
     '请先选择要采集的视频',
     '视频来源已变化，请重新启用采集',
-    '尚未获取到足够片段，请继续播放或拖动进度条后重试',
+    pendingSegmentsMessage,
+    '视频片段不连续，请重新采集',
+    '视频片段数据不完整',
     '采集片段超过内存上限，请缩短播放时间后重试',
     '请先准备采集片段',
     '片段读取参数无效',
@@ -50,13 +54,18 @@
         clearTimeout(timer)
         window.removeEventListener('message', onMessage)
         if (!event.data.ok) {
-          reject(
-            new Error(
-              allowedErrors.has(event.data.error)
-                ? event.data.error
-                : '视频采集失败，请重新启用并刷新页面'
-            )
+          const error = new Error(
+            allowedErrors.has(event.data.error)
+              ? event.data.error
+              : '视频采集失败，请重新启用并刷新页面'
           )
+          if (
+            kind === 'SNAPSHOT' &&
+            event.data.error === pendingSegmentsMessage &&
+            event.data.code === 'MSE_SEGMENTS_PENDING'
+          )
+            error.code = 'MSE_SEGMENTS_PENDING'
+          reject(error)
           return
         }
         resolve(event.data.value)
@@ -254,7 +263,14 @@
     handle(message).then(
       (value) => sendResponse({ ok: true, value }),
       (error) =>
-        sendResponse({ ok: false, error: error?.message || '视频采集失败' })
+        sendResponse({
+          ok: false,
+          error: error?.message || '视频采集失败',
+          ...(message.kind === 'MSE_SNAPSHOT' &&
+          error?.code === 'MSE_SEGMENTS_PENDING'
+            ? { code: 'MSE_SEGMENTS_PENDING' }
+            : {}),
+        })
     )
     return true
   })
