@@ -78,54 +78,38 @@ function setup({
   return (code) => vm.runInContext(code, ctx)
 }
 
-function tikTokFeed({
+function feed({
   foregroundTop = 16,
   neighborTop = 797,
-  recognizedNeighbor = true,
-  origin = 'https://www.tiktok.com',
-  pathname = '/',
+  neighborLeft = 100,
+  neighborWidth = 440,
+  neighborHeight = 781,
+  alias = false,
+  automatic = true,
+  site = 'https://video.example.org',
 } = {}) {
-  const run = setup({ automatic: true })
+  const run = setup({ automatic })
   run(`
     window.innerHeight = 813
-    window.location = ${JSON.stringify({ origin, pathname })}
-    function cardVideo(url, id, top) {
-      const card = {
-        nodeType: 1,
-        matches: (selector) => selector === 'section[id^="media-card-"]',
-      }
-      const container = {
-        nodeType: 1,
-        parentElement: card,
-        querySelectorAll: (selector) => selector === '.tiktok-web-player' ? [wrapper] : [],
-      }
-      const wrapper = {
-        nodeType: 1,
-        id: 'xgwrapper-0-' + id,
-        parentElement: container,
-        querySelectorAll: (selector) => selector === 'video' ? [video] : [],
-      }
-      const video = visible(url, {
-        parentElement: wrapper,
-        closest: (selector) => selector === 'div[class*="--DivVideoPlayerContainer"]' ? container : null,
+    window.location = { origin: ${JSON.stringify(site)}, pathname: '/feed' }
+    function player(url, left, top, width, height) {
+      return visible(url, {
         getBoundingClientRect: () => ({
-          left: 100, top, right: 540, bottom: top + 781, width: 440, height: 781,
+          left, top, right: left + width, bottom: top + height, width, height,
         }),
       })
-      return video
     }
     const foregroundSource = new MediaSource()
     const foregroundUrl = URL.createObjectURL(foregroundSource)
     const foregroundTrack = foregroundSource.addSourceBuffer('video/mp4')
-    const neighborSource = new MediaSource()
+    const neighborSource = ${alias} ? foregroundSource : new MediaSource()
     const neighborUrl = URL.createObjectURL(neighborSource)
-    const neighborTrack = neighborSource.addSourceBuffer('video/mp4')
-    const foreground = cardVideo(foregroundUrl, '7712345678901234567', ${foregroundTop})
-    const neighbor = cardVideo(neighborUrl, '7812345678901234567', ${neighborTop})
-    if (!${recognizedNeighbor}) neighbor.closest = () => null
+    const neighborTrack = ${alias} ? foregroundTrack : neighborSource.addSourceBuffer('video/mp4')
+    const foreground = player(foregroundUrl, 100, ${foregroundTop}, 440, 781)
+    const neighbor = player(neighborUrl, ${neighborLeft}, ${neighborTop}, ${neighborWidth}, ${neighborHeight})
     videos.push(foreground, neighbor)
     foregroundTrack.appendBuffer(concat(box('moov'), box('moof', [21]), box('mdat', [22])))
-    neighborTrack.appendBuffer(concat(box('moov'), box('moof', [31]), box('mdat', [32])))
+    if (!${alias}) neighborTrack.appendBuffer(concat(box('moov'), box('moof', [31]), box('mdat', [32])))
   `)
   return run
 }
@@ -248,17 +232,19 @@ test('ignores hidden or offscreen video elements when identifying the sole visib
   assert.equal(run('__forgeMseCapture.snapshot().tracks.length'), 1)
 })
 
-test('retains the foreground TikTok video when only the next card edge is visible', () => {
-  const run = tikTokFeed({ pathname: '/foryou' })
-  run('__forgeMseCapture.select(foregroundUrl)')
-  const snapshot = run('__forgeMseCapture.snapshot()')
-  assert.equal(snapshot.tracks.length, 1)
-  assert.equal(snapshot.tracks[0].parts.length, 4)
-  assert.equal(run('__forgeMseCapture.read(0, 3, 0, 9).at(-1)'), 22)
+test('retains the foreground video when only the next player edge is visible', () => {
+  for (const site of ['https://video.example.org', 'https://www.tiktok.com']) {
+    const run = feed({ site })
+    run('__forgeMseCapture.select(foregroundUrl)')
+    const snapshot = run('__forgeMseCapture.snapshot()')
+    assert.equal(snapshot.tracks.length, 1)
+    assert.equal(snapshot.tracks[0].parts.length, 4)
+    assert.equal(run('__forgeMseCapture.read(0, 3, 0, 9).at(-1)'), 22)
+  }
 })
 
-test('does not reuse the foreground TikTok fragments for its preloaded neighbor', () => {
-  const run = tikTokFeed()
+test('does not reuse foreground fragments for a preloaded neighbor', () => {
+  const run = feed()
   run('__forgeMseCapture.select(neighborUrl)')
   assert.throws(() => run('__forgeMseCapture.snapshot()'), {
     code: 'MSE_SEGMENTS_PENDING',
@@ -270,21 +256,59 @@ test('does not reuse the foreground TikTok fragments for its preloaded neighbor'
   assert.equal(run('__forgeMseCapture.read(0, 3, 0, 9).at(-1)'), 42)
 })
 
-test('keeps the ambiguous-player guard for partially visible or unverified cards', () => {
+test('keeps ambiguous or overlapping players out of automatic preselection', () => {
   for (const options of [
     { neighborTop: 380 },
     { neighborTop: 680 },
     { foregroundTop: -650 },
-    { recognizedNeighbor: false },
-    { origin: 'https://www.tiktok.com.example.org' },
-    { pathname: '/@creator/video/7712345678901234567' },
+    {
+      neighborTop: 100,
+      neighborLeft: 300,
+      neighborWidth: 80,
+      neighborHeight: 60,
+    },
+    { neighborTop: -760 },
+    { neighborTop: 760, foregroundTop: -100, neighborWidth: 1000 },
+    { alias: true },
+    { automatic: false },
   ]) {
-    const run = tikTokFeed(options)
+    const run = feed(options)
     run('__forgeMseCapture.select(foregroundUrl)')
-    assert.throws(() => run('__forgeMseCapture.snapshot()'), {
-      code: 'MSE_SEGMENTS_PENDING',
-    })
+    assert.throws(
+      () => run('__forgeMseCapture.snapshot()'),
+      {
+        code: 'MSE_SEGMENTS_PENDING',
+      },
+      JSON.stringify(options)
+    )
   }
+})
+
+test('discards provisional bytes across a change of the foreground player', () => {
+  const run = feed()
+  run(`
+    foreground.getBoundingClientRect = () => ({left:100, top:-770, right:540, bottom:11, width:440, height:781})
+    neighbor.getBoundingClientRect = () => ({left:100, top:16, right:540, bottom:797, width:440, height:781})
+    neighborTrack.appendBuffer(concat(box('moof', [41]), box('mdat', [42])))
+    __forgeMseCapture.select(neighborUrl)
+    __forgeMseCapture.snapshot()
+  `)
+  assert.equal(run('__forgeMseCapture.read(0, 3, 0, 9).at(-1)'), 42)
+})
+
+test('does not prebuffer a source that is already attached to a hidden video', () => {
+  const run = setup({ automatic: true })
+  run(`
+    const source = new MediaSource(); const url = URL.createObjectURL(source)
+    const track = source.addSourceBuffer('video/mp4')
+    const player = visible(url, { display: 'none' }); videos.push(player)
+    track.appendBuffer(concat(box('moov'), box('moof'), box('mdat')))
+    player.display = 'block'
+    __forgeMseCapture.select(url)
+  `)
+  assert.throws(() => run('__forgeMseCapture.snapshot()'), {
+    code: 'MSE_SEGMENTS_PENDING',
+  })
 })
 
 test('drops older provisional fragments when the shared memory budget would overflow', () => {

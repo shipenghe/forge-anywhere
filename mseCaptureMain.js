@@ -257,11 +257,11 @@
     }
     return true
   }
-  function visibleVideo(video) {
+  function visibleVideoRect(video) {
     if (!video.isConnected || typeof video.getBoundingClientRect !== 'function')
-      return false
+      return null
     const rect = video.getBoundingClientRect()
-    if (!rect || rect.width <= 0 || rect.height <= 0) return false
+    if (!rect || rect.width <= 0 || rect.height <= 0) return null
     if (
       Number.isFinite(window.innerWidth) &&
       Number.isFinite(window.innerHeight) &&
@@ -270,8 +270,8 @@
         rect.left >= window.innerWidth ||
         rect.top >= window.innerHeight)
     )
-      return false
-    if (typeof window.getComputedStyle !== 'function') return false
+      return null
+    if (typeof window.getComputedStyle !== 'function') return null
     for (
       let node = video;
       node && node.nodeType === 1;
@@ -284,63 +284,58 @@
         style.visibility === 'collapse' ||
         Number(style.opacity) === 0
       )
-        return false
+        return null
     }
-    return true
+    return rect
   }
-  function foregroundTikTokPlayer(videos) {
-    const { origin, pathname } = window.location || {}
+  function foregroundPlayer(players) {
     const { innerWidth, innerHeight } = window
     if (
       !automatic ||
-      !['https://www.tiktok.com', 'https://tiktok.com'].includes(origin) ||
-      !/^\/(?:foryou\/?)?$/.test(pathname) ||
       !Number.isFinite(innerWidth) ||
-      !Number.isFinite(innerHeight)
+      !Number.isFinite(innerHeight) ||
+      innerWidth <= 0 ||
+      innerHeight <= 0
     )
       return null
-    // TikTok's feed can leave an edge of its preloaded next card in view.
-    // Retain bytes only when every visible player belongs to a verified card.
-    const cards = new Set()
+    // A scrolling page can leave a sliver of the next player in view.
+    // A visible second player or overlapping preview keeps the choice ambiguous.
     let foreground = null
-    for (const video of videos) {
-      const container = video.closest?.(
-        'div[class*="--DivVideoPlayerContainer"]'
-      )
-      const card = container?.parentElement
-      if (!card?.matches('section[id^="media-card-"]') || cards.has(card))
-        return null
-      const [wrapper, other] = container.querySelectorAll('.tiktok-web-player')
-      if (!/^xgwrapper-\d+-\d{10,25}$/.test(wrapper?.id) || other) return null
-      const [media, duplicate] = wrapper.querySelectorAll('video')
-      if (media !== video || duplicate || video.mediaKeys) return null
-      cards.add(card)
-
-      const rect = video.getBoundingClientRect()
-      const width = Math.max(
-        0,
-        Math.min(rect.right, innerWidth) - Math.max(rect.left, 0)
-      )
-      const height = Math.max(
-        0,
-        Math.min(rect.bottom, innerHeight) - Math.max(rect.top, 0)
-      )
-      const visibleFraction = (width * height) / (rect.width * rect.height)
+    const neighbors = []
+    for (const { video, rect } of players) {
+      const left = Math.max(rect.left, 0)
+      const top = Math.max(rect.top, 0)
+      const right = Math.min(rect.right, innerWidth)
+      const bottom = Math.min(rect.bottom, innerHeight)
+      const area = (right - left) * (bottom - top)
+      const visibleFraction = area / (rect.width * rect.height)
+      if (video.mediaKeys || !Number.isFinite(visibleFraction)) return null
+      const player = { video, left, top, right, bottom, area }
       if (visibleFraction > 0.5) {
         if (foreground) return null
-        foreground = video
-      } else if (!(visibleFraction <= 0.1)) return null
+        foreground = player
+      } else if (visibleFraction > 0 && visibleFraction <= 0.1) {
+        neighbors.push(player)
+      } else return null
     }
-    return foreground
-  }
-  function soleVisiblePlayer() {
-    const videos = [...document.querySelectorAll('video')].filter(visibleVideo)
-    const video =
-      videos.length === 1 ? videos[0] : foregroundTikTokPlayer(videos)
-    if (!video) return null
-    const url = video.currentSrc || video.src
-    const source = sourceByUrl.get(url)
-    return source && streams.has(source) ? { video, url, source } : null
+    if (!foreground) return null
+    const { video, left, top, right, bottom, area } = foreground
+    const source = sourceByUrl.get(video.currentSrc || video.src)
+    if (!source) return null
+    let neighborArea = 0
+    for (const neighbor of neighbors) {
+      const url = neighbor.video.currentSrc || neighbor.video.src
+      if (sourceByUrl.get(url) === source) return null
+      if (
+        left < neighbor.right &&
+        right > neighbor.left &&
+        top < neighbor.bottom &&
+        bottom > neighbor.top
+      )
+        return null
+      neighborArea += neighbor.area
+    }
+    return neighborArea <= area * 0.1 ? video : null
   }
   function clearProvisional() {
     if (provisional) {
@@ -356,7 +351,18 @@
     captureParts = 0
   }
   function updateProvisional(appendingSource = null) {
-    let candidate = soleVisiblePlayer()
+    const videos = document.querySelectorAll('video')
+    const players = []
+    for (const video of videos) {
+      const rect = visibleVideoRect(video)
+      if (rect) players.push({ video, rect })
+    }
+    const video =
+      players.length === 1 ? players[0].video : foregroundPlayer(players)
+    const url = video?.currentSrc || video?.src
+    const source = sourceByUrl.get(url)
+    let candidate =
+      source && streams.has(source) ? { video, url, source } : null
     // Some players append their first segments before attaching the source to
     // a video element. Keep only one unambiguous source provisionally, then
     // verify the real element and URL before any of its bytes can be sent.
@@ -365,7 +371,11 @@
       !candidate &&
       appendingSource &&
       trackedSources.size === 1 &&
-      [...document.querySelectorAll('video')].filter(visibleVideo).length === 0
+      players.length === 0 &&
+      ![...videos].some(
+        (element) =>
+          sourceByUrl.get(element.currentSrc || element.src) === appendingSource
+      )
     )
       candidate = { video: null, url: null, source: appendingSource }
     if (
