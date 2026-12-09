@@ -1,4 +1,4 @@
-# Forge Anywhere · v1.0.46
+# Forge Anywhere · v1.0.47
 
 [English](README.en.md)
 
@@ -57,7 +57,7 @@ npm test
 npm run package
 ```
 
-`npm run package` 会构建本地化资源和视频组装 bundle，生成 `dist/Forge-Anywhere-v1.0.46.zip`。从源码调试时，运行 `npm run build`，再在扩展管理页加载仓库根目录。常规测试使用已提交的样本，样本生成方式见 [fixtures/README.md](fixtures/README.md)。
+`npm run package` 会构建本地化资源和视频组装 bundle，生成 `dist/Forge-Anywhere-v1.0.47.zip`。从源码调试时，运行 `npm run build`，再在扩展管理页加载仓库根目录。常规测试使用已提交的样本，样本生成方式见 [fixtures/README.md](fixtures/README.md)。
 
 ## 其他插件
 

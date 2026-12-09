@@ -62,15 +62,14 @@ const blobUrl = 'blob:https://www.tiktok.com/selected'
 const tiktokVideoUrl = 'https://v16-webapp-prime.us.tiktok.com/video/tos/sample'
 const activeVideoUrl = `${tiktokVideoUrl}-active`
 
-function tiktokFixture({
-  origin = 'https://www.tiktok.com',
-  routeId = itemId,
+function tiktokPlayer({
   wrapperId = itemId,
-  propsId = itemId,
+  propsId = wrapperId,
   currentSrc = blobUrl,
+  declaredUrl = tiktokVideoUrl,
   videoSource = {},
   mediaKeys = null,
-  duplicate = false,
+  isConnected = true,
   active,
 } = {}) {
   const wrapper = {
@@ -79,7 +78,7 @@ function tiktokFixture({
       return: {
         memoizedProps: {
           id: propsId,
-          url: tiktokVideoUrl,
+          url: declaredUrl,
           videoSource,
           ...(active && {
             player: { player: { __controller: { __source: active } } },
@@ -88,12 +87,24 @@ function tiktokFixture({
       },
     },
   }
-  const video = { currentSrc, mediaKeys, closest: () => wrapper }
+  return { currentSrc, mediaKeys, isConnected, closest: () => wrapper }
+}
+
+function tiktokFixture({
+  origin = 'https://www.tiktok.com',
+  routeId = itemId,
+  duplicate = false,
+  otherPlayers = [],
+  ...player
+} = {}) {
+  const video = tiktokPlayer(player)
+  const videos = [...otherPlayers.map(tiktokPlayer), video]
+  if (duplicate) videos.push({ ...video })
   const context = {
     URL,
     location: new URL(`${origin}/@creator/video/${routeId}?q=search`),
     document: {
-      querySelectorAll: () => (duplicate ? [video, video] : [video]),
+      querySelectorAll: () => videos,
     },
   }
   vm.runInNewContext(source, context)
@@ -129,6 +140,96 @@ test('prefers the active MP4 rendition bound to the same TikTok item', () => {
     assert.deepEqual(urls({ ...active, extra }), [tiktokVideoUrl])
 })
 
+test('keeps the active TikTok rendition and its declared mirrors in playback order', () => {
+  const anotherId = '7751938122345678901'
+  const playing = `${activeVideoUrl}?z=%2b%2F~%20&a=1&a=2`
+  const alternate = `${activeVideoUrl}-alternate?token=%2f+%7E`
+  const mirror = `${activeVideoUrl}-mirror`
+  const reserve = `${activeVideoUrl}-reserve`
+  const extraSource = `${activeVideoUrl}-extra`
+  const unbound = `${activeVideoUrl}-unbound`
+  const active = {
+    urls: [playing, playing, unbound, alternate].map((url) => ({ url })),
+    extra: {
+      id: anotherId,
+      format: 'MP4',
+      url: [mirror, alternate, playing, mirror, reserve, extraSource],
+    },
+  }
+  const { tiktokPlaybackUrls } = tiktokFixture({
+    routeId: anotherId,
+    wrapperId: anotherId,
+    active,
+  })
+  assert.deepEqual(Array.from(tiktokPlaybackUrls(blobUrl)), [
+    playing,
+    alternate,
+    mirror,
+    reserve,
+    tiktokVideoUrl,
+  ])
+})
+
+test('does not admit declared TikTok mirrors without a matching active source', () => {
+  const anotherId = '7751938122345678901'
+  const mirror = `${activeVideoUrl}-mirror`
+  const active = {
+    urls: [{ url: activeVideoUrl }],
+    extra: { id: anotherId, format: 'MP4', url: [mirror] },
+  }
+  const base = { routeId: anotherId, wrapperId: anotherId }
+  for (const invalidActive of [
+    active,
+    {
+      ...active,
+      extra: { ...active.extra, id: itemId, url: [activeVideoUrl, mirror] },
+    },
+  ]) {
+    const { tiktokPlaybackUrls } = tiktokFixture({
+      ...base,
+      active: invalidActive,
+    })
+    assert.deepEqual(Array.from(tiktokPlaybackUrls(blobUrl)), [tiktokVideoUrl])
+  }
+})
+
+test('only matches the connected player belonging to the current TikTok item', () => {
+  const anotherId = '7751938122345678901'
+  const foreignUrl = `${tiktokVideoUrl}-different-item`
+  const { tiktokPlaybackUrls } = tiktokFixture({
+    routeId: anotherId,
+    wrapperId: anotherId,
+    otherPlayers: [
+      { declaredUrl: foreignUrl },
+      { declaredUrl: foreignUrl, wrapperId: '7782938156789012345' },
+      { declaredUrl: foreignUrl, wrapperId: anotherId, isConnected: false },
+    ],
+  })
+  assert.deepEqual(Array.from(tiktokPlaybackUrls(blobUrl)), [tiktokVideoUrl])
+})
+
+test('uses a selected TikTok CDN file as a final fallback without duplicating it', () => {
+  const direct = `${tiktokVideoUrl}-direct?b=%2f&b=%2F`
+  const active = {
+    urls: [{ url: activeVideoUrl }],
+    extra: { id: itemId, format: 'MP4', url: [activeVideoUrl] },
+  }
+  const urls = (selected, declaredUrl) =>
+    Array.from(
+      tiktokFixture({
+        currentSrc: selected,
+        declaredUrl,
+        active,
+      }).tiktokPlaybackUrls(selected)
+    )
+  assert.deepEqual(urls(direct), [activeVideoUrl, tiktokVideoUrl, direct])
+  assert.deepEqual(urls(direct, direct), [activeVideoUrl, direct])
+  assert.deepEqual(
+    urls('https://v16-webapp-prime.us.tiktok.com.example.org/video/tos/direct'),
+    []
+  )
+})
+
 test('does not use a TikTok player bound to another video or protected media', () => {
   for (const options of [
     { propsId: '1234567890123456789' },
@@ -138,6 +239,7 @@ test('does not use a TikTok player bound to another video or protected media', (
     { origin: 'https://tiktok.com.example.com' },
     { videoSource: null },
     { mediaKeys: {} },
+    { isConnected: false },
     { duplicate: true },
   ])
     assert.deepEqual(

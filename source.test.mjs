@@ -8,6 +8,11 @@ const imagePreflight = await readFile(
   new URL('./imagePreflight.js', import.meta.url),
   'utf8'
 )
+const [videoCandidates, mediaFile] = await Promise.all(
+  ['videoCandidates.js', 'mediaFile.js'].map((name) =>
+    readFile(new URL(name, import.meta.url), 'utf8')
+  )
+)
 
 function fixture(fetch, failEnd = false, document = null, globals = {}) {
   let listener
@@ -26,17 +31,23 @@ function fixture(fetch, failEnd = false, document = null, globals = {}) {
       },
     },
   }
-  vm.runInNewContext(`${imagePreflight}\n${source}`, {
-    chrome,
-    fetch,
-    document,
-    Blob,
-    Uint8Array,
-    TypeError,
-    URL,
-    btoa: (value) => Buffer.from(value, 'binary').toString('base64'),
-    ...globals,
-  })
+  vm.runInNewContext(
+    `${imagePreflight}\n${videoCandidates}\n${mediaFile}\n${source}`,
+    {
+      chrome,
+      fetch,
+      document,
+      Blob,
+      Uint8Array,
+      TypeError,
+      URL,
+      AbortController,
+      setTimeout,
+      clearTimeout,
+      btoa: (value) => Buffer.from(value, 'binary').toString('base64'),
+      ...globals,
+    }
+  )
   const read = (mediaKind) =>
     new Promise((resolve) =>
       listener(
@@ -76,8 +87,68 @@ function fixture(fetch, failEnd = false, document = null, globals = {}) {
         resolve
       )
     )
-  return { read, readDisplayed, readPreview, readCachedAudio, sent }
+  const readTikTok = (message) =>
+    new Promise((resolve) =>
+      listener(
+        {
+          kind: 'READ_TIKTOK_VIDEO',
+          mediaKind: 'video',
+          transferId: '1',
+          ...message,
+        },
+        {},
+        resolve
+      )
+    )
+  return { read, readDisplayed, readPreview, readCachedAudio, readTikTok, sent }
 }
+
+test('TikTok reads only a complete verified file while the same video is selected', async () => {
+  const id = '7721456380012345678'
+  const location = new URL(`https://www.tiktok.com/@example/video/${id}`)
+  const url = 'blob:https://www.tiktok.com/selected'
+  const playbackUrl =
+    'https://v19-webapp-prime.us.tiktok.com/video/tos/same-file'
+  const video = {
+    currentSrc: url,
+    isConnected: true,
+    closest: () => ({ id: `xgwrapper-1-${id}` }),
+  }
+  const body = Buffer.from(
+    '0000000c667479706d703432000000086d6f6f76000000096d64617478',
+    'hex'
+  )
+  let partial = false
+  let switchVideo = false
+  const document = { querySelectorAll: () => [video] }
+  const f = fixture(
+    async (resource, options) => {
+      assert.equal(resource, playbackUrl)
+      assert.equal(options.credentials, 'omit')
+      assert.equal(options.redirect, 'error')
+      if (switchVideo) location.pathname = '/@example/video/7721456380012345679'
+      return new Response(body, { status: partial ? 206 : 200 })
+    },
+    false,
+    document,
+    { location }
+  )
+
+  const request = { url, playbackUrl }
+  assert.equal((await f.readTikTok(request)).ok, true)
+  assert.deepEqual(
+    f.sent.map(({ kind }) => kind),
+    ['BLOB_META', 'BLOB_CHUNK', 'BLOB_END']
+  )
+  assert.deepEqual(Buffer.from(f.sent[1].data, 'base64'), body)
+  f.sent.length = 0
+  partial = true
+  assert.equal((await f.readTikTok(request)).ok, false)
+  partial = false
+  switchVideo = true
+  assert.equal((await f.readTikTok(request)).ok, false)
+  assert.deepEqual(f.sent, [])
+})
 
 test('reads same-origin cached audio without a network request and leaves misses to the importer', async () => {
   const origin = 'https://example.com'

@@ -16,7 +16,10 @@ const videoCandidates = await readFile(
   new URL('./videoCandidates.js', import.meta.url),
   'utf8'
 )
-const mediaFile = await readFile(new URL('./mediaFile.js', import.meta.url), 'utf8')
+const mediaFile = await readFile(
+  new URL('./mediaFile.js', import.meta.url),
+  'utf8'
+)
 function fixture(mime = 'image/png', controller, playback, imageApis = {}) {
   let listener
   let installedListener
@@ -297,7 +300,12 @@ function fixture(mime = 'image/png', controller, playback, imageApis = {}) {
           )
           if (!meta.ok) return meta
           const chunk = await send(
-            { kind: 'BLOB_CHUNK', transferId, sequence: 0, data: bytes.toString('base64') },
+            {
+              kind: 'BLOB_CHUNK',
+              transferId,
+              sequence: 0,
+              data: bytes.toString('base64'),
+            },
             sender
           )
           if (!chunk.ok) return chunk
@@ -387,45 +395,48 @@ function fixture(mime = 'image/png', controller, playback, imageApis = {}) {
         Buffer.from('mdatx'),
       ])
     : imageBytes
-  vm.runInNewContext(`${imagePreflight}\n${videoCandidates}\n${mediaFile}\n${source}`, {
-    chrome,
-    URL,
-    Blob,
-    Response,
-    Uint8Array,
-    ...imageApis,
-    checkForgeRelease: async (recheck) => ({
-      version: '1.0.15',
-      available: true,
-      recheck,
-    }),
-    forgeMseController: controller,
-    ForgeVideoPlayback: playback,
-    __forgeMseRemux: {
-      async remuxCapturedVideo() {
-        return {
-          blob: new Blob([Buffer.from([1, 2, 3])], { type: 'video/mp4' }),
-          hasAudio: mseClipAudio,
-        }
-      },
-    },
-    crypto: webcrypto,
-    setTimeout,
-    clearTimeout,
-    btoa: (value) => Buffer.from(value, 'binary').toString('base64'),
-    atob: (value) => Buffer.from(value, 'base64').toString('binary'),
-    fetch: async (url) => {
-      fetchUrls.push(url)
-      if (responseOverride)
-        return responseOverride(url, [...sessionRules.values()])
-      return new Response(bytes, {
-        headers: {
-          'Content-Type': mime,
-          'Content-Length': String(bytes.length),
+  vm.runInNewContext(
+    `${imagePreflight}\n${videoCandidates}\n${mediaFile}\n${source}`,
+    {
+      chrome,
+      URL,
+      Blob,
+      Response,
+      Uint8Array,
+      ...imageApis,
+      checkForgeRelease: async (recheck) => ({
+        version: '1.0.15',
+        available: true,
+        recheck,
+      }),
+      forgeMseController: controller,
+      ForgeVideoPlayback: playback,
+      __forgeMseRemux: {
+        async remuxCapturedVideo() {
+          return {
+            blob: new Blob([Buffer.from([1, 2, 3])], { type: 'video/mp4' }),
+            hasAudio: mseClipAudio,
+          }
         },
-      })
-    },
-  })
+      },
+      crypto: webcrypto,
+      setTimeout,
+      clearTimeout,
+      btoa: (value) => Buffer.from(value, 'binary').toString('base64'),
+      atob: (value) => Buffer.from(value, 'base64').toString('binary'),
+      fetch: async (url) => {
+        fetchUrls.push(url)
+        if (responseOverride)
+          return responseOverride(url, [...sessionRules.values()])
+        return new Response(bytes, {
+          headers: {
+            'Content-Type': mime,
+            'Content-Length': String(bytes.length),
+          },
+        })
+      },
+    }
+  )
   function send(
     message,
     sender = { id: 'test-id', url: 'chrome-extension://test-id/popup.html' }
@@ -1447,6 +1458,7 @@ test('a TikTok blob can send the complete MP4 through hover and context menu', a
   const url = 'blob:https://www.tiktok.com/selected'
   const result = 'https://v16-webapp-prime.us.tiktok.com/video/tos/selected'
   const alternate = `${result}-alternate`
+  const mirror = 'https://v19-webapp-prime.us.tiktok.com/video/tos/selected'
   for (const entryPoint of ['hover', 'context']) {
     const f = fixture('video/mp4')
     f.grantExisting()
@@ -1455,11 +1467,11 @@ test('a TikTok blob can send the complete MP4 through hover and context menu', a
     f.setTiktokSource({
       frameId: 0,
       documentId: 'tiktok-document',
-      result: [result, alternate],
+      result: [result, result, alternate, mirror],
     })
     if (entryPoint === 'context')
       f.setResponse((source) =>
-        source === result ? new Response(null, { status: 403 }) : null
+        source === mirror ? null : new Response(null, { status: 403 })
       )
     await f.send({ kind: 'SET_TARGET', tabId: 1 })
     if (entryPoint === 'hover') {
@@ -1481,14 +1493,16 @@ test('a TikTok blob can send the complete MP4 through hover and context menu', a
       })
       await waitFor(() => f.storage.lastStatus === '视频已交给画布')
     }
-    const probe = f.scriptCalls.find((call) => call.world === 'MAIN')
+    const probe = f.scriptCalls.find(
+      (call) => call.world === 'MAIN' && call.func
+    )
     assert.equal(probe.target.tabId, 2)
     assert.deepEqual(Array.from(probe.target.documentIds), ['tiktok-document'])
     assert.deepEqual(Array.from(probe.args), [url])
     assert.deepEqual(f.fetchUrls, [])
     assert.deepEqual(
       f.pageVideoReads.map(({ message }) => message.playbackUrl),
-      entryPoint === 'hover' ? [result] : [result, alternate]
+      entryPoint === 'hover' ? [result] : [result, alternate, mirror]
     )
     assert.equal(f.pageVideoReads[0].options.documentId, 'tiktok-document')
     assert.equal(f.pageVideoReads[0].message.url, url)
@@ -1496,6 +1510,38 @@ test('a TikTok blob can send the complete MP4 through hover and context menu', a
     assert.deepEqual(f.captureCalls, [])
     assert.deepEqual(f.uploadBytes(), f.bytes)
   }
+})
+
+test('a TikTok direct source rejected in the worker can be read in the selected page', async () => {
+  const url = 'https://v19-webapp-prime.us.tiktok.com/video/tos/selected'
+  const mirror = 'https://v16-webapp-prime.us.tiktok.com/video/tos/selected'
+  const f = fixture('video/mp4')
+  f.grantExisting()
+  f.setTiktokSource({
+    frameId: 0,
+    documentId: 'tiktok-document',
+    result: [url, mirror],
+  })
+  let requestCount = 0
+  f.setResponse(() =>
+    requestCount++ === 0 ? new Response(null, { status: 403 }) : null
+  )
+  await f.send({ kind: 'SET_TARGET', tabId: 1 })
+  f.storage.selection = {
+    tabId: 2,
+    frameId: 0,
+    documentId: 'tiktok-document',
+    mediaKind: 'video',
+    url,
+  }
+  const outcome = await f.send({ kind: 'IMPORT' })
+  assert.equal(outcome.ok, true, outcome.error)
+  assert.deepEqual(f.fetchUrls, [url])
+  assert.deepEqual(
+    f.pageVideoReads.map(({ message }) => message.playbackUrl),
+    [url]
+  )
+  assert.deepEqual(f.uploadBytes(), f.bytes)
 })
 
 test('a TikTok partial response still falls back to the matching automatic capture', async () => {

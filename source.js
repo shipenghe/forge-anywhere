@@ -81,45 +81,33 @@
     }
     return result
   }
-  function selectedTikTokVideo(blobUrl) {
-    if (
-      !['https://www.tiktok.com', 'https://tiktok.com'].includes(
-        location.origin
-      ) ||
-      typeof blobUrl !== 'string' ||
-      !blobUrl.startsWith(`blob:${location.origin}/`)
-    )
-      return null
-    const id = /^\/@[^/]+\/video\/(\d{10,25})\/?$/.exec(location.pathname)?.[1]
-    if (!id) return null
-    const videos = [...document.querySelectorAll('video')].filter(
-      (video) =>
-        video.isConnected && (video.currentSrc || video.src) === blobUrl
-    )
-    if (videos.length !== 1 || videos[0].mediaKeys) return null
-    const wrapper = videos[0].closest('.tiktok-web-player')
-    const playerId = /^xgwrapper-\d+-(\d+)$/.exec(wrapper?.id)?.[1]
-    return playerId === id ? videos[0] : null
-  }
   async function readTikTokVideo(message) {
-    const url = globalThis.__forgeVideoCandidates?.tiktokCdnVideoUrl(
-      message.playbackUrl
-    )
+    const candidates = globalThis.__forgeVideoCandidates
+    const url = candidates?.tiktokCdnVideoUrl(message.playbackUrl)
     const video =
-      message.mediaKind === 'video' && selectedTikTokVideo(message.url)
+      message.mediaKind === 'video' &&
+      candidates?.selectedTikTokVideo(message.url)?.video
     if (!url || !video) throw new Error('无法读取所选视频')
     const pathname = location.pathname
-    const response = await fetch(url.href, {
-      credentials: 'omit',
-      redirect: 'error',
-    })
+    const request = new AbortController()
+    const deadline = setTimeout(() => request.abort(), 12_000)
+    let response
+    try {
+      response = await fetch(url.href, {
+        credentials: 'omit',
+        redirect: 'error',
+        signal: request.signal,
+      })
+    } finally {
+      clearTimeout(deadline)
+    }
     const blob = await globalThis.__forgeMediaFile.checkedVideoResponse(
       response,
       message.expectedDuration
     )
     if (
       location.pathname !== pathname ||
-      selectedTikTokVideo(message.url) !== video
+      candidates.selectedTikTokVideo(message.url)?.video !== video
     )
       throw new Error('视频来源已变化，请重新启用采集')
     return blob

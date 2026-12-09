@@ -1,5 +1,7 @@
 // Only inspect sources explicitly attached to the video the user selected.
 ;(() => {
+  const MAX_TIKTOK_PLAYBACK_URLS = 6
+
   function videoCandidates(video) {
     const result = []
     const seen = new Set([video.currentSrc || video.src])
@@ -52,58 +54,86 @@
     return null
   }
 
-  // Serialized by chrome.scripting and executed in the selected document.
-  // Prefer the selected player's active rendition. TikTok can retain a
-  // different default URL in the React props after it starts playback.
-  function tiktokPlaybackUrls(blobUrl) {
+  function selectedTikTokVideo(selectedUrl) {
     if (
       !['https://www.tiktok.com', 'https://tiktok.com'].includes(
         location.origin
       ) ||
-      typeof blobUrl !== 'string' ||
-      !blobUrl.startsWith(`blob:${location.origin}/`)
+      typeof selectedUrl !== 'string' ||
+      (!selectedUrl.startsWith(`blob:${location.origin}/`) &&
+        !tiktokCdnVideoUrl(selectedUrl))
+    )
+      return null
+    const id = /^\/@[^/]+\/video\/(\d{10,25})\/?$/.exec(location.pathname)?.[1]
+    if (!id) return null
+    let selected
+    for (const video of document.querySelectorAll('video')) {
+      if (!video.isConnected || (video.currentSrc || video.src) !== selectedUrl)
+        continue
+      const wrapper = video.closest('.tiktok-web-player')
+      const playerId = /^xgwrapper-\d+-(\d+)$/.exec(wrapper?.id)?.[1]
+      if (playerId !== id) continue
+      if (selected || video.mediaKeys) return null
+      selected = { video, wrapper, id }
+    }
+    return selected || null
+  }
+
+  function activeTikTokUrls(source, id) {
+    const rendition = source?.extra
+    if (
+      rendition?.id !== id ||
+      rendition.format !== 'MP4' ||
+      !Array.isArray(rendition.url) ||
+      !Array.isArray(source.urls)
     )
       return []
-    const id = /^\/@[^/]+\/video\/(\d{10,25})\/?$/.exec(location.pathname)?.[1]
-    if (!id) return []
-    const matches = [...document.querySelectorAll('video')].filter(
-      (video) => (video.currentSrc || video.src) === blobUrl
+    const mirrors = new Set(
+      rendition.url.slice(0, 12).filter(tiktokCdnVideoUrl)
     )
-    if (matches.length !== 1 || matches[0].mediaKeys) return []
-    const wrapper = matches[0].closest('.tiktok-web-player')
-    const playerId = /^xgwrapper-\d+-(\d+)$/.exec(wrapper?.id)?.[1]
-    if (playerId !== id) return []
+    const configured = source.urls
+      .slice(0, 12)
+      .map((entry) => entry?.url)
+      .filter((url) => mirrors.has(url))
+    return configured.length
+      ? [...new Set([...configured, ...mirrors])].slice(0, 4)
+      : []
+  }
+
+  // TikTok can keep a default URL in the React props after it switches to a
+  // different rendition. Keep only sources bound to the selected work.
+  function tiktokPlaybackUrls(selectedUrl) {
+    const selected = selectedTikTokVideo(selectedUrl)
+    if (!selected) return []
+    const { wrapper, id } = selected
     const fiberKey = Object.keys(wrapper).find((key) =>
       /^__react(?:Fiber|InternalInstance)\$/.test(key)
     )
     let fiber = wrapper[fiberKey]
-    let activeUrl
+    let activeUrls = []
     let declaredUrl
-    const playableUrl = (url) => typeof url === 'string' && url.length <= 4096
     for (let depth = 0; fiber && depth < 8; depth++, fiber = fiber.return) {
       const props = fiber.memoizedProps
       if (props?.id !== id) continue
-      const source = props.player?.player?.__controller?.__source
-      const url = source?.urls?.[0]?.url
-      if (
-        !activeUrl &&
-        source?.extra?.id === id &&
-        source.extra.format === 'MP4' &&
-        playableUrl(url) &&
-        Array.isArray(source.extra.url) &&
-        source.extra.url.slice(0, 4).includes(url)
-      )
-        activeUrl = url
-      if (!declaredUrl && props.videoSource && playableUrl(props.url))
+      if (!activeUrls.length)
+        activeUrls = activeTikTokUrls(
+          props.player?.player?.__controller?.__source,
+          id
+        )
+      if (!declaredUrl && props.videoSource && tiktokCdnVideoUrl(props.url))
         declaredUrl = props.url
-      if (activeUrl && declaredUrl) break
+      if (activeUrls.length && declaredUrl) break
     }
-    return [...new Set([activeUrl, declaredUrl].filter(Boolean))]
+    return [...new Set([...activeUrls, declaredUrl, selectedUrl])]
+      .filter(tiktokCdnVideoUrl)
+      .slice(0, MAX_TIKTOK_PLAYBACK_URLS)
   }
 
   globalThis.__forgeVideoCandidates = {
     videoCandidates,
+    selectedTikTokVideo,
     tiktokPlaybackUrls,
     tiktokCdnVideoUrl,
+    MAX_TIKTOK_PLAYBACK_URLS,
   }
 })()

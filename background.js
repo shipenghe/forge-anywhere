@@ -619,35 +619,48 @@ async function fetchSelectedMedia(url, selection) {
   }
 }
 async function tryTikTokVideo(selection, t, expectedDuration) {
+  const candidates = globalThis.__forgeVideoCandidates
   if (
+    selection.mediaKind !== 'video' ||
     !selection.documentId ||
     selection.frameId > 0 ||
-    !/^blob:https:\/\/(?:www\.)?tiktok\.com\//.test(selection.url)
+    (!/^blob:https:\/\/(?:www\.)?tiktok\.com\//.test(selection.url) &&
+      !candidates.tiktokCdnVideoUrl(selection.url))
   )
     return false
-  const candidates = globalThis.__forgeVideoCandidates
   const target = { tabId: selection.tabId, documentIds: [selection.documentId] }
   try {
+    await chrome.scripting.executeScript({
+      target,
+      world: 'MAIN',
+      files: ['videoCandidates.js'],
+    })
     const [source] = await chrome.scripting.executeScript({
       target,
       world: 'MAIN',
-      func: candidates.tiktokPlaybackUrls,
+      func: (url) => globalThis.__forgeVideoCandidates?.tiktokPlaybackUrls(url),
       args: [selection.url],
     })
     if (source?.frameId !== 0 || source.documentId !== selection.documentId)
       return false
     if (!Array.isArray(source.result)) return false
-    const urls = source.result.slice(0, 2).map(candidates.tiktokCdnVideoUrl)
-    if (!urls.some(Boolean)) return false
+    const urls = new Map()
+    for (const raw of source.result.slice(
+      0,
+      candidates.MAX_TIKTOK_PLAYBACK_URLS
+    )) {
+      const url = candidates.tiktokCdnVideoUrl(raw)
+      if (url) urls.set(url.href, url)
+    }
+    if (!urls.size) return false
     // The CDN permits ordinary reads from the video page. An extension-origin
     // request can be refused even when the selected player can read the file.
     await chrome.scripting.executeScript({
       target,
       files: ['videoCandidates.js', 'mediaFile.js'],
     })
-    for (const url of urls) {
+    for (const url of urls.values()) {
       if (
-        !url ||
         !(await chrome.permissions.contains({ origins: [`${url.origin}/*`] }))
       )
         continue
@@ -959,7 +972,9 @@ async function runImport(contextSelection, existingTransfer) {
         }
         if (blob) {
           await deliverBlob(t, blob)
-        } else if (!(await tryTikTokVideo(selection, t, metadata.sourceDuration))) {
+        } else if (
+          !(await tryTikTokVideo(selection, t, metadata.sourceDuration))
+        ) {
           const capture = await automaticCaptureFor(selection)
           if (!capture) {
             const controller = globalThis.forgeMseController
@@ -1036,18 +1051,17 @@ async function runImport(contextSelection, existingTransfer) {
             throw new Error('获取到的音频不完整')
         }
       } catch (error) {
-        if (
-          selection.mediaKind !== 'video' ||
-          !selection.videoCandidates?.length
-        )
-          throw error
-        blob = await alternateVideo(selection)
+        if (selection.mediaKind !== 'video') throw error
+        if (!(await tryTikTokVideo(selection, t, metadata.sourceDuration))) {
+          if (!selection.videoCandidates?.length) throw error
+          blob = await alternateVideo(selection)
+        }
       }
       if (selection.mediaKind === 'image')
         blob = await globalThis.__forgeImagePreflight.validate(blob, {
           convertAvif,
         })
-      await deliverBlob(t, blob)
+      if (blob) await deliverBlob(t, blob)
     }
     if (!contextSelection || (selection.mse && !t.autoCapture))
       await save({
