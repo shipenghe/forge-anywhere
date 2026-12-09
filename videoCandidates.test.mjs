@@ -56,3 +56,64 @@ test('does not repeat the current source or guess untyped URLs', () => {
     []
   )
 })
+
+const itemId = '7692356896052825365'
+const blobUrl = 'blob:https://www.tiktok.com/selected'
+const tiktokVideoUrl = 'https://v16-webapp-prime.us.tiktok.com/video/tos/sample'
+
+function tiktokFixture({
+  origin = 'https://www.tiktok.com',
+  routeId = itemId,
+  wrapperId = itemId,
+  propsId = itemId,
+  currentSrc = blobUrl,
+  videoSource = {},
+  mediaKeys = null,
+  duplicate = false,
+} = {}) {
+  const wrapper = {
+    id: `xgwrapper-2-${wrapperId}`,
+    __reactFiber$test: {
+      return: {
+        memoizedProps: { id: propsId, url: tiktokVideoUrl, videoSource },
+      },
+    },
+  }
+  const video = { currentSrc, mediaKeys, closest: () => wrapper }
+  const context = {
+    URL,
+    location: new URL(`${origin}/@creator/video/${routeId}?q=search`),
+    document: {
+      querySelectorAll: () => (duplicate ? [video, video] : [video]),
+    },
+  }
+  vm.runInNewContext(source, context)
+  return context.__forgeVideoCandidates
+}
+
+test('reads the full playback URL from the selected TikTok detail player', () => {
+  const { tiktokPlaybackUrl, tiktokCdnVideoUrl } = tiktokFixture()
+  assert.equal(tiktokPlaybackUrl(blobUrl), tiktokVideoUrl)
+  assert.equal(tiktokCdnVideoUrl(tiktokVideoUrl).href, tiktokVideoUrl)
+  for (const source of [
+    'https://v16-webapp-prime.us.tiktok.com.example.com/video/tos/sample',
+    'https://v16-webapp-prime.us.tiktok.com/api/sample',
+    'https://user@v16-webapp-prime.us.tiktok.com/video/tos/sample',
+    'http://v16-webapp-prime.us.tiktok.com/video/tos/sample',
+  ])
+    assert.equal(tiktokCdnVideoUrl(source), null)
+})
+
+test('does not use a TikTok player bound to another video or protected media', () => {
+  for (const options of [
+    { propsId: '1234567890123456789' },
+    { wrapperId: '1234567890123456789' },
+    { routeId: '1234567890123456789' },
+    { currentSrc: `${blobUrl}-different` },
+    { origin: 'https://tiktok.com.example.com' },
+    { videoSource: null },
+    { mediaKeys: {} },
+    { duplicate: true },
+  ])
+    assert.equal(tiktokFixture(options).tiktokPlaybackUrl(blobUrl), null)
+})

@@ -20,6 +20,7 @@ if (typeof importScripts === 'function')
     'hoverMediaController.js',
     'mseRemux.bundle.js',
     'releaseUpdates.js',
+    'videoCandidates.js',
     'videoPlayback.js'
   )
 const t = (value) => globalThis.ForgeI18n?.text(value) ?? value
@@ -799,7 +800,39 @@ async function fetchSelectedMedia(url, selection) {
     await rules.updateSessionRules({ removeRuleIds }).catch(() => {})
   }
 }
-async function alternateVideo(selection) {
+async function tiktokAlternateVideo(selection, expectedDuration) {
+  if (
+    !selection.documentId ||
+    selection.frameId > 0 ||
+    !/^blob:https:\/\/(?:www\.)?tiktok\.com\//.test(selection.url)
+  )
+    return null
+  const candidates = globalThis.__forgeVideoCandidates
+  try {
+    const [source] = await chrome.scripting.executeScript({
+      target: { tabId: selection.tabId, documentIds: [selection.documentId] },
+      world: 'MAIN',
+      func: candidates.tiktokPlaybackUrl,
+      args: [selection.url],
+    })
+    if (source?.frameId !== 0 || source.documentId !== selection.documentId)
+      return null
+    const url = candidates.tiktokCdnVideoUrl(source.result)
+    if (
+      !url ||
+      !(await chrome.permissions.contains({ origins: [`${url.origin}/*`] }))
+    )
+      return null
+    const response = await fetch(url.href, {
+      credentials: 'omit',
+      redirect: 'error',
+    })
+    return await checkedVideoResponse(response, expectedDuration)
+  } catch {
+    return null
+  }
+}
+async function alternateVideo(selection, expectedDuration) {
   let missingPermission = false
   for (const raw of normalizeVideoCandidates(
     selection.videoCandidates,
@@ -818,6 +851,8 @@ async function alternateVideo(selection) {
       // Try the next source only before a transfer is started.
     }
   }
+  const tiktokVideo = await tiktokAlternateVideo(selection, expectedDuration)
+  if (tiktokVideo) return tiktokVideo
   if (missingPermission) {
     const error = new Error(
       '视频备用来源尚未授权，请在插件中选取视频并授权后重试'
@@ -1081,7 +1116,7 @@ async function runImport(contextSelection, existingTransfer) {
         let blob
         let completeError
         try {
-          blob = await alternateVideo(selection)
+          blob = await alternateVideo(selection, metadata.sourceDuration)
         } catch (error) {
           completeError = error
         }
@@ -1143,10 +1178,7 @@ async function runImport(contextSelection, existingTransfer) {
           )
         }
         if (selection.mediaKind === 'video')
-          blob = await checkedVideoResponse(
-            response,
-            metadata.sourceDuration
-          )
+          blob = await checkedVideoResponse(response, metadata.sourceDuration)
         else {
           if (!response.ok)
             throw new Error(`无法获取媒体（HTTP ${response.status}）`)
@@ -1268,12 +1300,13 @@ async function contextSelection(info, tab) {
   )
     throw new Error('无法读取该媒体，请选择其他素材')
   const frameId = info.frameId ?? 0
-  const target = { tabId: tab.id, frameIds: [frameId] }
+  let target = { tabId: tab.id, frameIds: [frameId] }
+  let documentId
   const pageUrl =
     info.frameUrl || (frameId === 0 ? info.pageUrl || tab.url : '')
   const weiboPage = isWeiboPage(pageUrl)
   try {
-    await chrome.scripting.executeScript({
+    const results = await chrome.scripting.executeScript({
       target,
       files: [
         'imagePreflight.js',
@@ -1283,6 +1316,10 @@ async function contextSelection(info, tab) {
         ...(linked ? ['linkCandidate.js'] : []),
       ],
     })
+    documentId = results.find(
+      (result) => result.frameId === frameId
+    )?.documentId
+    if (documentId) target = { tabId: tab.id, documentIds: [documentId] }
   } catch {
     throw new Error('无法访问媒体所在页面或嵌入区域')
   }
@@ -1320,6 +1357,7 @@ async function contextSelection(info, tab) {
       tabId: tab.id,
       title: (tab.title || '').slice(0, 160),
       frameId,
+      documentId,
       ...(weiboPage ? { weiboPage } : {}),
       url: candidate.url,
       mediaKind: candidate.mediaKind,
@@ -1344,9 +1382,7 @@ async function contextSelection(info, tab) {
             (image) => image.currentSrc === srcUrl || image.src === srcUrl
           )
           if (matches.length !== 1) return srcUrl
-          return (
-            globalThis.__forgeMediaFallback?.imageUrl(matches[0]) || srcUrl
-          )
+          return globalThis.__forgeMediaFallback?.imageUrl(matches[0]) || srcUrl
         },
         args: [url],
       })
@@ -1371,8 +1407,7 @@ async function contextSelection(info, tab) {
           )
           if (matches.length !== 1) return []
           return (
-            globalThis.__forgeVideoCandidates?.videoCandidates(matches[0]) ||
-            []
+            globalThis.__forgeVideoCandidates?.videoCandidates(matches[0]) || []
           )
         },
         args: [url],
@@ -1386,6 +1421,7 @@ async function contextSelection(info, tab) {
     tabId: tab.id,
     title: (tab.title || '').slice(0, 160),
     frameId,
+    documentId,
     ...(weiboPage ? { weiboPage } : {}),
     url,
     mediaKind: info.mediaType,

@@ -35,5 +35,64 @@
     }
     return result
   }
-  globalThis.__forgeVideoCandidates = { videoCandidates }
+  function tiktokCdnVideoUrl(raw) {
+    if (typeof raw !== 'string' || raw.length > 4096) return null
+    try {
+      const url = new URL(raw)
+      if (
+        url.protocol === 'https:' &&
+        /^v\d+-webapp-prime\.[a-z]{2}\.tiktok\.com$/.test(url.hostname) &&
+        url.pathname.startsWith('/video/tos/') &&
+        !url.port &&
+        !url.username &&
+        !url.password
+      )
+        return url
+    } catch {}
+    return null
+  }
+
+  // Serialized by chrome.scripting and executed in the selected document.
+  // TikTok's detail player keeps its full playback URL even when its HTML
+  // video points to a preloaded MediaSource blob.
+  function tiktokPlaybackUrl(blobUrl) {
+    if (
+      !['https://www.tiktok.com', 'https://tiktok.com'].includes(
+        location.origin
+      ) ||
+      typeof blobUrl !== 'string' ||
+      !blobUrl.startsWith(`blob:${location.origin}/`)
+    )
+      return null
+    const id = /^\/@[^/]+\/video\/(\d{10,25})\/?$/.exec(location.pathname)?.[1]
+    if (!id) return null
+    const matches = [...document.querySelectorAll('video')].filter(
+      (video) => (video.currentSrc || video.src) === blobUrl
+    )
+    if (matches.length !== 1 || matches[0].mediaKeys) return null
+    const wrapper = matches[0].closest('.tiktok-web-player')
+    const playerId = /^xgwrapper-\d+-(\d+)$/.exec(wrapper?.id)?.[1]
+    if (playerId !== id) return null
+    const fiberKey = Object.keys(wrapper).find((key) =>
+      /^__react(?:Fiber|InternalInstance)\$/.test(key)
+    )
+    let fiber = wrapper[fiberKey]
+    for (let depth = 0; fiber && depth < 8; depth++, fiber = fiber.return) {
+      const props = fiber.memoizedProps
+      if (
+        props?.id === id &&
+        props.videoSource &&
+        typeof props.url === 'string' &&
+        props.url.length <= 4096
+      )
+        return props.url
+    }
+    return null
+  }
+
+  globalThis.__forgeVideoCandidates = {
+    videoCandidates,
+    tiktokPlaybackUrl,
+    tiktokCdnVideoUrl,
+  }
 })()

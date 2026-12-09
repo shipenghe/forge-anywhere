@@ -12,6 +12,10 @@ const imagePreflight = await readFile(
   new URL('./imagePreflight.js', import.meta.url),
   'utf8'
 )
+const videoCandidates = await readFile(
+  new URL('./videoCandidates.js', import.meta.url),
+  'utf8'
+)
 function fixture(mime = 'image/png', controller, playback, imageApis = {}) {
   let listener
   let installedListener
@@ -29,6 +33,7 @@ function fixture(mime = 'image/png', controller, playback, imageApis = {}) {
   let contextAlternative = null
   let linkedCandidate = null
   let blobFailure = null
+  let tiktokSource = null
   let responseOverride = null
   let canvasName = null
   let bridgeVersion = '1.0.11'
@@ -38,6 +43,7 @@ function fixture(mime = 'image/png', controller, playback, imageApis = {}) {
   const focusCalls = []
   const scriptCalls = []
   const fetchUrls = []
+  const fetchOptions = []
   const sessionRules = new Map()
   const permissionsRequested = []
   const badges = []
@@ -317,6 +323,9 @@ function fixture(mime = 'image/png', controller, playback, imageApis = {}) {
         scriptCalls.push(options)
         if (options.files?.includes('dropBridge.js'))
           return [{ frameId: 0, documentId }]
+        if (options.world === 'MAIN') return tiktokSource ? [tiktokSource] : []
+        if (tiktokSource && options.files?.includes('videoCandidates.js'))
+          return [{ frameId: 0, documentId: 'tiktok-document' }]
         if (options.func?.toString().includes('__forgeLinkedMedia'))
           return [{ result: linkedCandidate }]
         return options.args?.length === 1
@@ -353,7 +362,7 @@ function fixture(mime = 'image/png', controller, playback, imageApis = {}) {
         Buffer.from('mdatx'),
       ])
     : imageBytes
-  vm.runInNewContext(`${imagePreflight}\n${source}`, {
+  vm.runInNewContext(`${imagePreflight}\n${videoCandidates}\n${source}`, {
     chrome,
     URL,
     Blob,
@@ -380,8 +389,9 @@ function fixture(mime = 'image/png', controller, playback, imageApis = {}) {
     clearTimeout,
     btoa: (value) => Buffer.from(value, 'binary').toString('base64'),
     atob: (value) => Buffer.from(value, 'base64').toString('binary'),
-    fetch: async (url) => {
+    fetch: async (url, options) => {
       fetchUrls.push(url)
+      fetchOptions.push(options)
       if (responseOverride)
         return responseOverride(url, [...sessionRules.values()])
       return new Response(bytes, {
@@ -432,6 +442,7 @@ function fixture(mime = 'image/png', controller, playback, imageApis = {}) {
     badges,
     scriptCalls,
     fetchUrls,
+    fetchOptions,
     sessionRules,
     previewCalls,
     activityStates,
@@ -447,6 +458,9 @@ function fixture(mime = 'image/png', controller, playback, imageApis = {}) {
     },
     setBlobFailure: (value) => {
       blobFailure = value
+    },
+    setTiktokSource: (value) => {
+      tiktokSource = value
     },
     setResponse: (value) => {
       responseOverride = value
@@ -1403,6 +1417,88 @@ test('unreadable video uses the matching automatic capture and releases it', asy
   )
   assert.equal(f.captureCalls[0].options.documentId, 'auto-document')
   assert.equal(f.storage.lastDelivery.mediaKind, 'video')
+})
+
+test('a TikTok blob can send the complete MP4 through hover and context menu', async () => {
+  const url = 'blob:https://www.tiktok.com/selected'
+  const result = 'https://v16-webapp-prime.us.tiktok.com/video/tos/selected'
+  for (const entryPoint of ['hover', 'context']) {
+    const f = fixture('video/mp4')
+    f.grantExisting()
+    f.install()
+    f.setBlobFailure({ ok: false, code: 'VIDEO_BLOB_UNAVAILABLE' })
+    f.setTiktokSource({ frameId: 0, documentId: 'tiktok-document', result })
+    await f.send({ kind: 'SET_TARGET', tabId: 1 })
+    if (entryPoint === 'hover') {
+      const reply = await f.send(
+        { kind: 'HOVER_MEDIA_SEND', mediaKind: 'video', url },
+        {
+          id: 'test-id',
+          tab: { id: 2 },
+          frameId: 0,
+          documentId: 'tiktok-document',
+        }
+      )
+      assert.equal(reply.ok, true, reply.error)
+    } else {
+      f.context({
+        menuItemId: 'send-media-to-canvas',
+        mediaType: 'video',
+        srcUrl: url,
+      })
+      await waitFor(() => f.storage.lastStatus === '视频已交给画布')
+    }
+    const probe = f.scriptCalls.find((call) => call.world === 'MAIN')
+    assert.equal(probe.target.tabId, 2)
+    assert.deepEqual(Array.from(probe.target.documentIds), ['tiktok-document'])
+    assert.deepEqual(Array.from(probe.args), [url])
+    assert.deepEqual(f.fetchUrls, [result])
+    assert.equal(f.fetchOptions[0].credentials, 'omit')
+    assert.equal(f.fetchOptions[0].redirect, 'error')
+    assert.deepEqual(f.captureCalls, [])
+    assert.deepEqual(f.uploadBytes(), f.bytes)
+  }
+})
+
+test('a TikTok partial response still falls back to the matching automatic capture', async () => {
+  const f = fixture('video/mp4', {
+    async recover() {},
+    async autoEnabled() {
+      return true
+    },
+    async getAutoCapture() {
+      return {
+        phase: 'active',
+        auto: true,
+        tabId: 2,
+        documentId: 'tiktok-document',
+      }
+    },
+  })
+  f.grantExisting()
+  f.setMseClipAudio(false)
+  f.setBlobFailure({ ok: false, code: 'VIDEO_BLOB_UNAVAILABLE' })
+  f.setTiktokSource({
+    frameId: 0,
+    documentId: 'tiktok-document',
+    result: 'https://v16-webapp-prime.us.tiktok.com/video/tos/selected',
+  })
+  f.setResponse(() => new Response(f.bytes, { status: 206 }))
+  await f.send({ kind: 'SET_TARGET', tabId: 1 })
+  f.storage.selection = {
+    tabId: 2,
+    frameId: 0,
+    documentId: 'tiktok-document',
+    mediaKind: 'video',
+    url: 'blob:https://www.tiktok.com/selected',
+  }
+  const reply = await f.send({ kind: 'IMPORT' })
+  assert.equal(reply.ok, true, reply.error)
+  assert.match(reply.message, /^视频片段已交给画布/)
+  assert.deepEqual(
+    f.captureCalls.map((call) => call.kind),
+    ['MSE_SELECT', 'MSE_RELEASE']
+  )
 })
 
 test('automatic capture quota rejection gives a recovery action without a transfer', async () => {
