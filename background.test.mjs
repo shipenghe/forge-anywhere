@@ -16,6 +16,7 @@ const videoCandidates = await readFile(
   new URL('./videoCandidates.js', import.meta.url),
   'utf8'
 )
+const mediaFile = await readFile(new URL('./mediaFile.js', import.meta.url), 'utf8')
 function fixture(mime = 'image/png', controller, playback, imageApis = {}) {
   let listener
   let installedListener
@@ -43,7 +44,7 @@ function fixture(mime = 'image/png', controller, playback, imageApis = {}) {
   const focusCalls = []
   const scriptCalls = []
   const fetchUrls = []
-  const fetchOptions = []
+  const pageVideoReads = []
   const sessionRules = new Map()
   const permissionsRequested = []
   const badges = []
@@ -278,6 +279,29 @@ function fixture(mime = 'image/png', controller, playback, imageApis = {}) {
             sender
           )
         }
+        if (tabId === 2 && message.kind === 'READ_TIKTOK_VIDEO') {
+          pageVideoReads.push({ message, options })
+          if (responseOverride?.(message.playbackUrl)?.status === 206)
+            return { ok: false, error: '获取到的视频不完整' }
+          const sender = {
+            id: 'test-id',
+            tab: { id: 2 },
+            frameId: 0,
+            documentId: options.documentId,
+          }
+          const transferId = message.transferId
+          const meta = await send(
+            { kind: 'BLOB_META', transferId, size: bytes.length, mime },
+            sender
+          )
+          if (!meta.ok) return meta
+          const chunk = await send(
+            { kind: 'BLOB_CHUNK', transferId, sequence: 0, data: bytes.toString('base64') },
+            sender
+          )
+          if (!chunk.ok) return chunk
+          return send({ kind: 'BLOB_END', transferId }, sender)
+        }
         if (tabId === 2 && message.kind === 'READ_BLOB') {
           assert.equal(
             message.mediaKind,
@@ -362,7 +386,7 @@ function fixture(mime = 'image/png', controller, playback, imageApis = {}) {
         Buffer.from('mdatx'),
       ])
     : imageBytes
-  vm.runInNewContext(`${imagePreflight}\n${videoCandidates}\n${source}`, {
+  vm.runInNewContext(`${imagePreflight}\n${videoCandidates}\n${mediaFile}\n${source}`, {
     chrome,
     URL,
     Blob,
@@ -389,9 +413,8 @@ function fixture(mime = 'image/png', controller, playback, imageApis = {}) {
     clearTimeout,
     btoa: (value) => Buffer.from(value, 'binary').toString('base64'),
     atob: (value) => Buffer.from(value, 'base64').toString('binary'),
-    fetch: async (url, options) => {
+    fetch: async (url) => {
       fetchUrls.push(url)
-      fetchOptions.push(options)
       if (responseOverride)
         return responseOverride(url, [...sessionRules.values()])
       return new Response(bytes, {
@@ -442,7 +465,7 @@ function fixture(mime = 'image/png', controller, playback, imageApis = {}) {
     badges,
     scriptCalls,
     fetchUrls,
-    fetchOptions,
+    pageVideoReads,
     sessionRules,
     previewCalls,
     activityStates,
@@ -1452,9 +1475,11 @@ test('a TikTok blob can send the complete MP4 through hover and context menu', a
     assert.equal(probe.target.tabId, 2)
     assert.deepEqual(Array.from(probe.target.documentIds), ['tiktok-document'])
     assert.deepEqual(Array.from(probe.args), [url])
-    assert.deepEqual(f.fetchUrls, [result])
-    assert.equal(f.fetchOptions[0].credentials, 'omit')
-    assert.equal(f.fetchOptions[0].redirect, 'error')
+    assert.deepEqual(f.fetchUrls, [])
+    assert.equal(f.pageVideoReads.length, 1)
+    assert.equal(f.pageVideoReads[0].options.documentId, 'tiktok-document')
+    assert.equal(f.pageVideoReads[0].message.url, url)
+    assert.equal(f.pageVideoReads[0].message.playbackUrl, result)
     assert.deepEqual(f.captureCalls, [])
     assert.deepEqual(f.uploadBytes(), f.bytes)
   }

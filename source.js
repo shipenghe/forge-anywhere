@@ -81,6 +81,49 @@
     }
     return result
   }
+  function selectedTikTokVideo(blobUrl) {
+    if (
+      !['https://www.tiktok.com', 'https://tiktok.com'].includes(
+        location.origin
+      ) ||
+      typeof blobUrl !== 'string' ||
+      !blobUrl.startsWith(`blob:${location.origin}/`)
+    )
+      return null
+    const id = /^\/@[^/]+\/video\/(\d{10,25})\/?$/.exec(location.pathname)?.[1]
+    if (!id) return null
+    const videos = [...document.querySelectorAll('video')].filter(
+      (video) =>
+        video.isConnected && (video.currentSrc || video.src) === blobUrl
+    )
+    if (videos.length !== 1 || videos[0].mediaKeys) return null
+    const wrapper = videos[0].closest('.tiktok-web-player')
+    const playerId = /^xgwrapper-\d+-(\d+)$/.exec(wrapper?.id)?.[1]
+    return playerId === id ? videos[0] : null
+  }
+  async function readTikTokVideo(message) {
+    const url = globalThis.__forgeVideoCandidates?.tiktokCdnVideoUrl(
+      message.playbackUrl
+    )
+    const video =
+      message.mediaKind === 'video' && selectedTikTokVideo(message.url)
+    if (!url || !video) throw new Error('无法读取所选视频')
+    const pathname = location.pathname
+    const response = await fetch(url.href, {
+      credentials: 'omit',
+      redirect: 'error',
+    })
+    const blob = await globalThis.__forgeMediaFile.checkedVideoResponse(
+      response,
+      message.expectedDuration
+    )
+    if (
+      location.pathname !== pathname ||
+      selectedTikTokVideo(message.url) !== video
+    )
+      throw new Error('视频来源已变化，请重新启用采集')
+    return blob
+  }
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     if (message?.kind === 'READ_MEDIA_PREVIEW') {
       sendResponse(mediaPreview(message))
@@ -88,19 +131,25 @@
     }
     if (
       !message ||
-      !['READ_BLOB', 'READ_DISPLAYED_IMAGE', 'READ_CACHED_AUDIO'].includes(
-        message.kind
-      )
+      ![
+        'READ_BLOB',
+        'READ_DISPLAYED_IMAGE',
+        'READ_CACHED_AUDIO',
+        'READ_TIKTOK_VIDEO',
+      ].includes(message.kind)
     )
       return
     ;(async () => {
       let unavailableVideo = false
       let startedTransfer = false
       const cachedAudio = message.kind === 'READ_CACHED_AUDIO'
+      const tiktokVideo = message.kind === 'READ_TIKTOK_VIDEO'
       try {
         let response
         let blob
-        if (message.kind === 'READ_DISPLAYED_IMAGE') {
+        if (tiktokVideo) {
+          blob = await readTikTokVideo(message)
+        } else if (message.kind === 'READ_DISPLAYED_IMAGE') {
           const url = message.displayUrl || message.url
           let image = globalThis.__forgeSelectedImage
           if (!image?.isConnected || (image.currentSrc || image.src) !== url) {
@@ -235,7 +284,7 @@
         }
         sendResponse(result)
       } catch (error) {
-        if (startedTransfer || message.kind === 'READ_BLOB')
+        if (!tiktokVideo && (startedTransfer || message.kind === 'READ_BLOB'))
           await chrome.runtime
             .sendMessage({ kind: 'BLOB_FAIL', transferId: message.transferId })
             .catch(() => {})
