@@ -281,7 +281,8 @@ function fixture(mime = 'image/png', controller, playback, imageApis = {}) {
         }
         if (tabId === 2 && message.kind === 'READ_TIKTOK_VIDEO') {
           pageVideoReads.push({ message, options })
-          if (responseOverride?.(message.playbackUrl)?.status === 206)
+          const response = responseOverride?.(message.playbackUrl)
+          if (response && (!response.ok || response.status === 206))
             return { ok: false, error: '获取到的视频不完整' }
           const sender = {
             id: 'test-id',
@@ -1445,12 +1446,21 @@ test('unreadable video uses the matching automatic capture and releases it', asy
 test('a TikTok blob can send the complete MP4 through hover and context menu', async () => {
   const url = 'blob:https://www.tiktok.com/selected'
   const result = 'https://v16-webapp-prime.us.tiktok.com/video/tos/selected'
+  const alternate = `${result}-alternate`
   for (const entryPoint of ['hover', 'context']) {
     const f = fixture('video/mp4')
     f.grantExisting()
     f.install()
     f.setBlobFailure({ ok: false, code: 'VIDEO_BLOB_UNAVAILABLE' })
-    f.setTiktokSource({ frameId: 0, documentId: 'tiktok-document', result })
+    f.setTiktokSource({
+      frameId: 0,
+      documentId: 'tiktok-document',
+      result: [result, alternate],
+    })
+    if (entryPoint === 'context')
+      f.setResponse((source) =>
+        source === result ? new Response(null, { status: 403 }) : null
+      )
     await f.send({ kind: 'SET_TARGET', tabId: 1 })
     if (entryPoint === 'hover') {
       const reply = await f.send(
@@ -1476,7 +1486,10 @@ test('a TikTok blob can send the complete MP4 through hover and context menu', a
     assert.deepEqual(Array.from(probe.target.documentIds), ['tiktok-document'])
     assert.deepEqual(Array.from(probe.args), [url])
     assert.deepEqual(f.fetchUrls, [])
-    assert.equal(f.pageVideoReads.length, 1)
+    assert.deepEqual(
+      f.pageVideoReads.map(({ message }) => message.playbackUrl),
+      entryPoint === 'hover' ? [result] : [result, alternate]
+    )
     assert.equal(f.pageVideoReads[0].options.documentId, 'tiktok-document')
     assert.equal(f.pageVideoReads[0].message.url, url)
     assert.equal(f.pageVideoReads[0].message.playbackUrl, result)
@@ -1506,7 +1519,7 @@ test('a TikTok partial response still falls back to the matching automatic captu
   f.setTiktokSource({
     frameId: 0,
     documentId: 'tiktok-document',
-    result: 'https://v16-webapp-prime.us.tiktok.com/video/tos/selected',
+    result: ['https://v16-webapp-prime.us.tiktok.com/video/tos/selected'],
   })
   f.setResponse(() => new Response(f.bytes, { status: 206 }))
   await f.send({ kind: 'SET_TARGET', tabId: 1 })

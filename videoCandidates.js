@@ -53,9 +53,9 @@
   }
 
   // Serialized by chrome.scripting and executed in the selected document.
-  // TikTok's detail player keeps its full playback URL even when its HTML
-  // video points to a preloaded MediaSource blob.
-  function tiktokPlaybackUrl(blobUrl) {
+  // Prefer the selected player's active rendition. TikTok can retain a
+  // different default URL in the React props after it starts playback.
+  function tiktokPlaybackUrls(blobUrl) {
     if (
       !['https://www.tiktok.com', 'https://tiktok.com'].includes(
         location.origin
@@ -63,36 +63,47 @@
       typeof blobUrl !== 'string' ||
       !blobUrl.startsWith(`blob:${location.origin}/`)
     )
-      return null
+      return []
     const id = /^\/@[^/]+\/video\/(\d{10,25})\/?$/.exec(location.pathname)?.[1]
-    if (!id) return null
+    if (!id) return []
     const matches = [...document.querySelectorAll('video')].filter(
       (video) => (video.currentSrc || video.src) === blobUrl
     )
-    if (matches.length !== 1 || matches[0].mediaKeys) return null
+    if (matches.length !== 1 || matches[0].mediaKeys) return []
     const wrapper = matches[0].closest('.tiktok-web-player')
     const playerId = /^xgwrapper-\d+-(\d+)$/.exec(wrapper?.id)?.[1]
-    if (playerId !== id) return null
+    if (playerId !== id) return []
     const fiberKey = Object.keys(wrapper).find((key) =>
       /^__react(?:Fiber|InternalInstance)\$/.test(key)
     )
     let fiber = wrapper[fiberKey]
+    let activeUrl
+    let declaredUrl
+    const playableUrl = (url) => typeof url === 'string' && url.length <= 4096
     for (let depth = 0; fiber && depth < 8; depth++, fiber = fiber.return) {
       const props = fiber.memoizedProps
+      if (props?.id !== id) continue
+      const source = props.player?.player?.__controller?.__source
+      const url = source?.urls?.[0]?.url
       if (
-        props?.id === id &&
-        props.videoSource &&
-        typeof props.url === 'string' &&
-        props.url.length <= 4096
+        !activeUrl &&
+        source?.extra?.id === id &&
+        source.extra.format === 'MP4' &&
+        playableUrl(url) &&
+        Array.isArray(source.extra.url) &&
+        source.extra.url.slice(0, 4).includes(url)
       )
-        return props.url
+        activeUrl = url
+      if (!declaredUrl && props.videoSource && playableUrl(props.url))
+        declaredUrl = props.url
+      if (activeUrl && declaredUrl) break
     }
-    return null
+    return [...new Set([activeUrl, declaredUrl].filter(Boolean))]
   }
 
   globalThis.__forgeVideoCandidates = {
     videoCandidates,
-    tiktokPlaybackUrl,
+    tiktokPlaybackUrls,
     tiktokCdnVideoUrl,
   }
 })()

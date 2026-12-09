@@ -631,37 +631,41 @@ async function tryTikTokVideo(selection, t, expectedDuration) {
     const [source] = await chrome.scripting.executeScript({
       target,
       world: 'MAIN',
-      func: candidates.tiktokPlaybackUrl,
+      func: candidates.tiktokPlaybackUrls,
       args: [selection.url],
     })
     if (source?.frameId !== 0 || source.documentId !== selection.documentId)
       return false
-    const url = candidates.tiktokCdnVideoUrl(source.result)
-    if (
-      !url ||
-      !(await chrome.permissions.contains({ origins: [`${url.origin}/*`] }))
-    )
-      return false
+    if (!Array.isArray(source.result)) return false
+    const urls = source.result.slice(0, 2).map(candidates.tiktokCdnVideoUrl)
+    if (!urls.some(Boolean)) return false
     // The CDN permits ordinary reads from the video page. An extension-origin
     // request can be refused even when the selected player can read the file.
     await chrome.scripting.executeScript({
       target,
       files: ['videoCandidates.js', 'mediaFile.js'],
     })
-    const response = await chrome.tabs.sendMessage(
-      selection.tabId,
-      {
-        kind: 'READ_TIKTOK_VIDEO',
-        url: selection.url,
-        playbackUrl: url.href,
-        transferId: t.id,
-        mediaKind: 'video',
-        expectedDuration,
-      },
-      { documentId: selection.documentId }
-    )
-    if (response?.ok && t.begun) return true
-    if (t.begun) throw new Error(response?.error || '结果未知，先检查画布')
+    for (const url of urls) {
+      if (
+        !url ||
+        !(await chrome.permissions.contains({ origins: [`${url.origin}/*`] }))
+      )
+        continue
+      const response = await chrome.tabs.sendMessage(
+        selection.tabId,
+        {
+          kind: 'READ_TIKTOK_VIDEO',
+          url: selection.url,
+          playbackUrl: url.href,
+          transferId: t.id,
+          mediaKind: 'video',
+          expectedDuration,
+        },
+        { documentId: selection.documentId }
+      )
+      if (response?.ok && t.begun) return true
+      if (t.begun) throw new Error(response?.error || '结果未知，先检查画布')
+    }
   } catch (error) {
     if (t.begun) throw error
   }
