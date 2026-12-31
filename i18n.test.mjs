@@ -232,9 +232,9 @@ test('options open the release page from the ZIP link and show Latest for the cu
   assert.equal(current.nodes['latest-badge'].hidden, false)
 
   const downloadUrl =
-    'https://github.com/shipenghe/forge-anywhere/releases/download/v1.0.15/Forge-Anywhere-v1.0.15.zip'
+    'https://github.com/new-owner/forge-anywhere/releases/download/v1.0.15/Forge-Anywhere-v1.0.15.zip'
   const releaseUrl =
-    'https://github.com/shipenghe/forge-anywhere/releases/tag/v1.0.15'
+    'https://github.com/new-owner/forge-anywhere/releases/tag/v1.0.15'
   const { nodes, saved, openedUrls } = await openOptions({
     version: '1.0.15',
     available: true,

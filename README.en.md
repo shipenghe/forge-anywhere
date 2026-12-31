@@ -1,4 +1,4 @@
-# Forge Anywhere · v1.0.53
+# Forge Anywhere · v1.0.54
 
 [简体中文](README.md)
 
@@ -43,6 +43,8 @@ Automatic video preparation covers up to four pages at once, with a 64 MiB buffe
 
 ## Update
 
+Starting with v1.0.54, the extension checks for updates using the GitHub repository ID. If an older version stops finding updates after the publisher changes their username, use the download link above to update manually once.
+
 Open the release from the **Update** badge in Settings, or download the latest ZIP from GitHub. Extract it and replace the files inside your existing `Forge-Anywhere` folder at the same path. On the browser's extensions page, click **Reload**. Refresh your media pages and set the destination again.
 
 To locate the current folder, use **View extension details and installation folder** in Settings, then open the path shown on the browser's extension details page.
@@ -57,7 +59,7 @@ npm test
 npm run package
 ```
 
-`npm run package` builds the language catalogs and video remux bundle and creates `dist/Forge-Anywhere-v1.0.53.zip`. To debug from source, run `npm run build` and load the repository root on the browser's extensions page. Tests use the committed fixture. See [fixtures/README.md](fixtures/README.md) for fixture generation.
+`npm run package` builds the language catalogs and video remux bundle and creates `dist/Forge-Anywhere-v1.0.54.zip`. To debug from source, run `npm run build` and load the repository root on the browser's extensions page. Tests use the committed fixture. See [fixtures/README.md](fixtures/README.md) for fixture generation.
 
 ## More extensions
 

@@ -10,3 +10,4 @@ This is the standalone Forge Anywhere Chrome/Chromium Manifest V3 extension repo
 - For each round of runtime changes, increment the patch version and synchronize `package.json`, package lock, manifest, popup, options, README versions, and the ZIP name. Repository-only extraction does not change runtime versions.
 - Keep feedback concise, use one media activity card, and do not add automatic retries or screen recording.
 - Tests use the generated fixture in `fixtures/`; FFmpeg is optional and needed only to regenerate it.
+- When publication is authorized, verify that the target is the public Forge Anywhere repository (GitHub ID `1474306622`). Verify anonymous access to `https://api.github.com/repositories/1474306622/releases/latest` and the matching `Forge-Anywhere-vX.Y.Z.zip`. Keep update checks independent of the owner's username.

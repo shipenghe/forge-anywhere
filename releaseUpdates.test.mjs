@@ -7,7 +7,10 @@ const source = await readFile(
   new URL('./releaseUpdates.js', import.meta.url),
   'utf8'
 )
-const repository = 'shipenghe/forge-anywhere'
+const repository = 'original-owner/forge-anywhere'
+const latestReleaseUrl =
+  'https://api.github.com/repositories/1474306622/releases/latest'
+const cacheKey = 'forgeReleaseCheck:1474306622'
 const minute = 60 * 1000
 
 function release(version, nameOfRepository = repository) {
@@ -15,6 +18,7 @@ function release(version, nameOfRepository = repository) {
   const name = `Forge-Anywhere-${tag}.zip`
   return {
     tag_name: tag,
+    html_url: `https://github.com/${nameOfRepository}/releases/tag/${tag}`,
     draft: false,
     prerelease: false,
     assets: [
@@ -32,7 +36,12 @@ function fixture(version, remote, storage = {}) {
   let now = 0
   let installed = version
   const chrome = {
-    runtime: { getManifest: () => ({ version: installed }) },
+    runtime: {
+      getManifest: () => ({
+        version: installed,
+        homepage_url: 'https://github.com/unrelated/forge-anywhere',
+      }),
+    },
     storage: {
       local: {
         get: async () => storage,
@@ -86,10 +95,8 @@ test('concurrent surfaces share the check and the cache survives worker restart 
     )
   }
   assert.equal(f.requests.length, 1)
-  assert.equal(
-    f.requests[0].url,
-    `https://api.github.com/repos/${repository}/releases/latest`
-  )
+  assert.equal(f.requests[0].url, latestReleaseUrl)
+  assert.equal(f.requests[0].options.redirect, 'error')
   assert.equal(f.requests[0].options.credentials, 'omit')
   assert.equal(f.requests[0].options.cache, 'no-cache')
   assert.equal(f.requests[0].options.signal, undefined)
@@ -124,21 +131,115 @@ test('opening settings rechecks a cached Latest result and refreshes the popup c
   assert.equal(f.requests.length, 2)
 })
 
-test('cache from another repository is refreshed after upgrading', async () => {
-  const storage = {
-    forgeReleaseCheck: {
-      release: {
-        version: '1.0.40',
-        downloadUrl:
-          'https://github.com/shipenghe/legacy/releases/download/v1.0.40/Forge-Anywhere-v1.0.40.zip',
-        releaseUrl: 'https://github.com/shipenghe/legacy/releases/tag/v1.0.40',
-      },
-      checkedAt: 0,
+test('settings follow a renamed owner and refresh both links even for the same tag', async () => {
+  const f = fixture('1.0.9', release('1.0.10'))
+  assert.equal((await f.check()).releaseUrl, release('1.0.10').html_url)
+  const renamed = release('1.0.10', 'New-Owner42/forge-anywhere')
+  f.publish(renamed)
+  const updated = await f.check(true)
+  assert.equal(updated.available, true)
+  assert.equal(updated.releaseUrl, renamed.html_url)
+  assert.equal(updated.downloadUrl, renamed.assets[0].browser_download_url)
+  assert.equal((await f.startWorker()()).downloadUrl, updated.downloadUrl)
+  assert.deepEqual(
+    f.requests.map(({ url }) => url),
+    [latestReleaseUrl, latestReleaseUrl]
+  )
+})
+
+test('ignore legacy owner-based caches and invalid cached paths or timestamps', async () => {
+  const legacy = release('9.9.9')
+  const old = {
+    checkedAt: 0,
+    release: {
+      version: '9.9.9',
+      releaseUrl: legacy.html_url,
+      downloadUrl: legacy.assets[0].browser_download_url,
     },
   }
-  const f = fixture('1.0.40', release('1.0.41'), storage)
-  assert.equal((await f.check()).version, '1.0.41')
-  assert.equal(f.requests.length, 1)
+  const remote = release('1.0.41', 'renamed/forge-anywhere')
+  for (const cached of [
+    undefined,
+    { owner: 'fake/extra', tag: 'v9.9.9', checkedAt: 0 },
+    { owner: 'fake', tag: 'v9.9.9/../other', checkedAt: 0 },
+    { owner: 'fake', tag: 'v9.9.9', checkedAt: minute },
+  ]) {
+    const f = fixture('1.0.40', remote, {
+      ['forgeReleaseCheck']: old,
+      [cacheKey]: cached,
+    })
+    assert.equal(
+      (await f.check()).downloadUrl,
+      remote.assets[0].browser_download_url
+    )
+    assert.equal(f.requests.length, 1)
+  }
+})
+
+test('do not fall back to a username on HTTP failure or load an old release from settings', async () => {
+  const f = fixture('1.0.9', release('1.0.10'))
+  await f.check()
+  f.publish({ ok: false })
+  assert.equal(await f.check(true), null)
+  assert.deepEqual(
+    f.requests.map(({ url }) => url),
+    [latestReleaseUrl, latestReleaseUrl]
+  )
+})
+
+test('release page and ZIP must agree on the GitHub host, owner, repository, tag and exact filename', async () => {
+  const candidate = release('1.0.15')
+  const asset = candidate.assets[0]
+  const wrongName = asset.name.toLowerCase()
+  for (const remote of [
+    { ...candidate, html_url: undefined },
+    {
+      ...candidate,
+      html_url: candidate.html_url.replace(
+        'github.com',
+        'github.com.example.net'
+      ),
+    },
+    { ...candidate, html_url: candidate.html_url + '?v=1' },
+    { ...candidate, html_url: release('1.0.16').html_url },
+    {
+      ...candidate,
+      html_url: release('1.0.15', 'renamed/forge-anywhere').html_url,
+    },
+    {
+      ...candidate,
+      assets: release('1.0.15', 'renamed/forge-anywhere').assets,
+    },
+    { ...candidate, assets: release('1.0.16').assets },
+    {
+      ...candidate,
+      assets: [
+        {
+          ...asset,
+          name: wrongName,
+          browser_download_url: asset.browser_download_url.replace(
+            asset.name,
+            wrongName
+          ),
+        },
+      ],
+    },
+    {
+      ...candidate,
+      assets: [
+        {
+          ...asset,
+          browser_download_url: asset.browser_download_url + '?redirect=1',
+        },
+      ],
+    },
+    release('1.0.15', 'original-owner/legacy'),
+    release('1.0.15', '../forge-anywhere'),
+    release('1.0.15', 'github.com@other.example/forge-anywhere'),
+  ]) {
+    const f = fixture('1.0.14', remote)
+    assert.equal(await f.check(), null)
+  }
 })
 
 test('drafts, prereleases, and untrusted or missing ZIPs do not trigger updates', async () => {
@@ -158,7 +259,6 @@ test('drafts, prereleases, and untrusted or missing ZIPs do not trigger updates'
         },
       ],
     },
-    release('1.0.15', 'shipenghe/legacy'),
   ]) {
     const f = fixture('1.0.14', remote)
     assert.equal(await f.check(), null)
@@ -167,7 +267,7 @@ test('drafts, prereleases, and untrusted or missing ZIPs do not trigger updates'
 
 test('older cache entries do not block a fresh check after upgrading', async () => {
   const oldCache = {
-    forgeReleaseCheck: {
+    ['forgeReleaseCheck']: {
       release: { version: '1.0.14', downloadUrl: '' },
       expiresAt: 240 * minute,
     },

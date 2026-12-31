@@ -1,4 +1,4 @@
-# Forge Anywhere · v1.0.53
+# Forge Anywhere · v1.0.54
 
 [English](README.en.md)
 
@@ -43,6 +43,8 @@
 
 ## 更新
 
+从 v1.0.54 起，插件通过固定的 GitHub 仓库 ID 检查更新。若旧版在发布者改名后无法检查更新，请从上方的下载链接手动更新一次。
+
 从设置页的 **Update** 提示打开发布页，或直接从 GitHub 下载新版安装包。解压后，用新版文件覆盖原 `Forge-Anywhere` 文件夹中的文件，保留原目录和路径。在扩展管理页点击 **重新加载**，刷新素材页并重新设置接收画布。
 
 找不到原安装目录时，可在设置页点击 **查看扩展详情和安装目录**，再从浏览器扩展详情页打开该路径。
@@ -57,7 +59,7 @@ npm test
 npm run package
 ```
 
-`npm run package` 会构建本地化资源和视频组装 bundle，生成 `dist/Forge-Anywhere-v1.0.53.zip`。从源码调试时，运行 `npm run build`，再在扩展管理页加载仓库根目录。常规测试使用已提交的样本，样本生成方式见 [fixtures/README.md](fixtures/README.md)。
+`npm run package` 会构建本地化资源和视频组装 bundle，生成 `dist/Forge-Anywhere-v1.0.54.zip`。从源码调试时，运行 `npm run build`，再在扩展管理页加载仓库根目录。常规测试使用已提交的样本，样本生成方式见 [fixtures/README.md](fixtures/README.md)。
 
 ## 其他插件
 
